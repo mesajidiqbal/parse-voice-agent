@@ -1,0 +1,86 @@
+"""Centralized application settings via pydantic-settings.
+
+All environment variables are read once at import time. Use the module-level
+``settings`` singleton everywhere::
+
+    from voice_agent.core.config import settings
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LLM_PROVIDERS = {"google", "openai"}
+_STT_PROVIDERS = {"deepgram", "sarvam"}
+_TTS_PROVIDERS = {"deepgram", "sarvam"}
+_LOG_FORMATS = {"console", "json"}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # --- Provider API keys (never logged raw; SecretStr repr is masked) ------
+    google_api_key: SecretStr = SecretStr("")
+    deepgram_api_key: SecretStr = SecretStr("")
+    openai_api_key: SecretStr = SecretStr("")
+    sarvam_api_key: SecretStr = SecretStr("")
+
+    # --- LLM -------------------------------------------------------------
+    llm_provider: str = "google"  # "google" (default) or "openai"
+    llm_model: str = (
+        "gemini-2.5-flash"  # current stable free-tier Gemini model (GoogleLLMService default)
+    )
+
+    # --- STT / TTS ---------------------------------------------------------
+    # stt_provider/tts_provider pick the active service; the model/voice
+    # fields below are per-provider so switching providers doesn't lose the
+    # other provider's tuned defaults. Deepgram is the default/evaluated stack.
+    stt_provider: str = "deepgram"  # "deepgram" (default) or "sarvam"
+    tts_provider: str = "deepgram"  # "deepgram" (default) or "sarvam"
+    stt_model: str = "nova-3"  # Deepgram STT model
+    tts_voice: str = "aura-2-helena-en"  # Deepgram aura-2 English voice id
+    sarvam_stt_model: str = "saaras:v3"  # SarvamSTTService default model
+    sarvam_tts_voice: str = "anushka"  # SarvamTTSService default speaker (bulbul:v2)
+
+    # --- Restaurant profile selection --------------------------------------
+    restaurant_profile: str = "luma_bistro"  # dict-lookup key in voice_agent.restaurant
+
+    # --- Reservation API -----------------------------------------------------
+    reservation_api_base_url: str = "http://localhost:8000"
+
+    # --- Date resolution -----------------------------------------------------
+    reference_today: dt.date = dt.date(2026, 8, 13)  # anchors relative-date resolution
+
+    # --- Logging -------------------------------------------------------------
+    log_level: str = "INFO"
+    log_format: str = "console"  # "console" (pretty, local) or "json" (deploy)
+
+    # --- Timeouts --------------------------------------------------------------
+    idle_timeout_secs: float = 8.0
+    api_timeout_secs: float = 5.0
+
+    @model_validator(mode="after")
+    def _validate_choices(self) -> Settings:
+        if self.llm_provider not in _LLM_PROVIDERS:
+            raise ValueError(
+                f"llm_provider must be one of {sorted(_LLM_PROVIDERS)}, got {self.llm_provider!r}"
+            )
+        if self.stt_provider not in _STT_PROVIDERS:
+            raise ValueError(
+                f"stt_provider must be one of {sorted(_STT_PROVIDERS)}, got {self.stt_provider!r}"
+            )
+        if self.tts_provider not in _TTS_PROVIDERS:
+            raise ValueError(
+                f"tts_provider must be one of {sorted(_TTS_PROVIDERS)}, got {self.tts_provider!r}"
+            )
+        if self.log_format not in _LOG_FORMATS:
+            raise ValueError(
+                f"log_format must be one of {sorted(_LOG_FORMATS)}, got {self.log_format!r}"
+            )
+        return self
+
+
+settings = Settings()
