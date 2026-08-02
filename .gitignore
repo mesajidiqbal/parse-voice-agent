@@ -1,0 +1,31 @@
+# Environment / secrets
+.env
+*.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+env/
+ENV/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Logs / local artifacts
+logs/
+local/
+*.log
+
+# Except committed, masked evidence excerpts (CP7b #2) — an assessor must be able to open these
+!docs/evaluation/evidence/*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
