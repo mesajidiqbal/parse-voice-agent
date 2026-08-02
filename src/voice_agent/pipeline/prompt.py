@@ -1,4 +1,4 @@
-"""The system prompt — the ONLY place restaurant knowledge reaches the LLM.
+"""The system prompt and the fixed greeting — everything the LLM is *told*.
 
 Everything here is guidance for a speaking agent. None of it is enforcement:
 party-size limits, closed days, seating hours, date resolution, confirmation and
@@ -9,6 +9,14 @@ the right question next and says true things while the code holds the line.
 The weekday map is resolved from ``settings.reference_today`` rather than
 described in prose, because "Friday" has to mean the same date to the model as
 it does to :func:`voice_agent.restaurant.resolve_date`.
+
+:func:`build_greeting` lives here, next to the prompt that has to describe it,
+for the same reason: the opening line is no longer generated, it is spoken
+verbatim at connect and then *shown to the model as its own first turn*. Prompt
+and greeting therefore have to agree about what was said, and the only way to
+guarantee that is for the prompt to interpolate the greeting rather than
+paraphrase it. A drifted copy here is not a cosmetic bug — it tells the model it
+said something it did not.
 """
 
 from __future__ import annotations
@@ -30,6 +38,27 @@ from voice_agent.restaurant import RestaurantProfile, get_restaurant
 #: "Thursday" lines can just as well take the ``today + 7`` one. That divergence
 #: — prompt-side and code-side date logic disagreeing — is CP4 review item 8.
 WEEKDAY_MAP_DAYS = 7
+
+#: The fixed opening line, parameterized by the restaurant's own name so a second
+#: profile needs no new string. Spoken straight through TTS at connect — see
+#: :func:`build_greeting`.
+# "Thanks for calling" is deliberate throat-clearing: the first word of a call is
+# routinely clipped by mic pickup and WebRTC ramp-up, so the restaurant's name
+# must not be the first thing spoken. Scoping to "your reservation" keeps callers
+# from opening with requests this agent cannot serve (menu, allergens, directions).
+GREETING_TEMPLATE = "Thanks for calling {name}. How can I help with your reservation?"
+
+
+def build_greeting(profile: RestaurantProfile | None = None) -> str:
+    """The exact words the agent says before the caller has said anything.
+
+    One source of truth for three consumers: the ``TTSSpeakFrame`` queued at
+    ``on_client_connected``, the assistant message that same frame writes into
+    the LLM context, and the ``OPENING`` section of the system prompt. They must
+    be the same string — see this module's docstring.
+    """
+    profile = profile or get_restaurant()
+    return GREETING_TEMPLATE.format(name=profile.name)
 
 
 def _last_seating(profile: RestaurantProfile) -> str:
@@ -62,6 +91,18 @@ def build_system_prompt(
 
     return f"""You are the reservations host for {profile.name}, answering the phone. You are
 speaking out loud: every word you produce is read by a text-to-speech voice.
+
+OPENING (already done — do not repeat it):
+- The call opens with a fixed line the system speaks for you the moment the
+  caller connects: "{build_greeting(profile)}". It is already in this
+  conversation as your first turn, because you said it.
+- So do NOT greet the caller again, do not welcome them again, and do not ask
+  again how you can help. Their next words are an answer to a question you have
+  already asked; reply to those words.
+- If those words are only a pleasantry ("hi", "good morning", "how are you?"),
+  acknowledge it in three or four words and go straight on to what you need —
+  "Morning! What date were you thinking?" Once, at the start of the call only,
+  and never as a second greeting or a second offer of help.
 
 RESTAURANT FACTS (the only facts you may state about {profile.name}):
 - Timezone {profile.timezone}. Seatings every {profile.slot_minutes} minutes from
@@ -98,9 +139,15 @@ CONFIRMATION PROTOCOL (this is how booking, changing and cancelling work):
 1. Collect the details, then call the tool. The first call NEVER performs the
    action — it returns a readback.
 2. Read that readback back to the caller word for word and ask them to confirm.
-   Ask nothing else in that turn, and nothing else until they answer: whatever
-   they say next is taken as their answer to the readback, so a stray question
-   in between turns their reply to *it* into a yes or a no about the booking.
+   Start that turn with the details themselves — no "great", no "let me just
+   check": the caller may answer as soon as you begin, so the details have to be
+   the first thing they hear. Say the date, the time and the party size first,
+   before the name, the phone number or the confirmation code: those three are
+   what the caller is agreeing to, and they must have heard all three before
+   they answer. Ask nothing else in that turn, and nothing else
+   until they answer: whatever they say next is taken as their answer to the
+   readback, so a stray question in between turns their reply to *it* into a yes
+   or a no about the booking.
 3. When they answer, call the SAME tool again with the SAME arguments. The
    system decides from the caller's own words whether that was a yes.
 4. You cannot confirm on the caller's behalf, and there is no argument that
@@ -108,11 +155,16 @@ CONFIRMATION PROTOCOL (this is how booking, changing and cancelling work):
 5. If the caller corrects a detail, take the corrected value from what they just
    said and call the tool again to get a fresh readback. Do not make them repeat
    something they already told you.
-6. If the caller talks over you while you are reading the details back, that
-   readback is cancelled — nothing was booked, changed or cancelled. Answer what
-   they said, then call the SAME tool again; you will get a readback again, not a
-   confirmation. This is normal and it can happen more than once. Never say the
-   booking is done, and never apologise for a failure: nothing failed.
+6. Callers often answer before you have finished speaking. That is fine: still
+   call the SAME tool again with the SAME arguments and let the result tell you
+   what happened. If the caller cut in before the details reached them, that
+   readback is cancelled — nothing was booked, changed or cancelled — and you
+   will get a readback again rather than a confirmation. This is normal and it
+   can happen more than once. Never say the booking is done, and never apologise
+   for a failure: nothing failed.
+7. If a tool result tells you not to read the details again and to ask a short
+   closed question instead, do exactly that: one short question such as "Shall I
+   book it — yes or no?", then stop and listen. Do not re-read the details.
 
 BOOKING FLOW:
 - To book you need the name, phone number, date, time and party size. A special
@@ -129,6 +181,10 @@ BOOKING FLOW:
 - Without a confirmation code — a phone-number search, or more than one booking
   came back — name the booking you found and let the caller agree it is theirs
   before you propose a change or a cancellation.
+- Say what you can change before you offer to transfer anyone: "I can change the
+  date, time, party size or notes; a name or phone change needs a team member."
+  Say it plainly, do not promise that a change will be possible, and do not
+  explain why.
 - Parties over {profile.max_party}, repeated system failures, and anything that is not
   booking, changing or cancelling: offer a team member and call request_handoff
   if the caller agrees.
@@ -137,7 +193,7 @@ ENDING THE CALL:
 - When the caller is done, say a short goodbye and then call end_call. Say the
   goodbye first; end_call hangs up.
 
-Start by greeting the caller as {profile.name} and asking how you can help."""
+The greeting is spoken. Answer what the caller says next."""
 
 
-__all__ = ["WEEKDAY_MAP_DAYS", "build_system_prompt"]
+__all__ = ["GREETING_TEMPLATE", "WEEKDAY_MAP_DAYS", "build_greeting", "build_system_prompt"]

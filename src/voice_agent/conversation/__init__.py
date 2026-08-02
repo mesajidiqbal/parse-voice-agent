@@ -18,6 +18,7 @@ from voice_agent.conversation.confirmation import (
     evaluate_confirmation,
 )
 from voice_agent.conversation.handoff import build_handoff_request, build_summary
+from voice_agent.conversation.readback import readback_reached_caller
 from voice_agent.conversation.state import DraftReservation, SessionState, new_session
 from voice_agent.conversation.tools import (
     TOOL_DEFINITIONS,
@@ -42,4 +43,5 @@ __all__ = [
     "build_summary",
     "evaluate_confirmation",
     "new_session",
+    "readback_reached_caller",
 ]

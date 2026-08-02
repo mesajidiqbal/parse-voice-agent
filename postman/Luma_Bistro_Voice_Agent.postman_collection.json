@@ -2,12 +2,35 @@
   "info": {
     "_postman_id": "b7a3e9d0-1c2d-4e5f-8a6b-luma-bistro-cp2",
     "name": "Luma Bistro Voice Agent - Reservation API",
-    "description": "Requests for every endpoint of the Luma Bistro mock reservation API (parse_voice_assessment_starter/app.py). Use the 'Luma Bistro Local' environment. Run 'Admin Reset' first if you want a clean seeded state (existing reservation LUMA-4821, full 3-date availability grid, 2026-08-16 503-once failure counter).",
+    "description": "Requests for every endpoint of the Luma Bistro mock reservation API (parse_voice_assessment_starter/app.py). Use the 'Luma Bistro Local' environment. Run 'Admin Reset' first if you want a clean seeded state (existing reservation LUMA-4821, full 3-date availability grid, 2026-08-16 503-once failure counter). Verified request by request against the running API on 2026-08-01 (CP6 section 4b); the create requests mint their own Idempotency-Key in a pre-request script and the phone search percent-encodes its '+', both of which are required for the collection to exercise what it claims.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base_url", "value": "http://localhost:8000", "type": "string" },
-    { "key": "idempotency_key", "value": "", "type": "string" }
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "idempotency_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "replay_idempotency_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "created_reservation_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "created_reservation_json",
+      "value": "",
+      "type": "string"
+    }
   ],
   "item": [
     {
@@ -18,7 +41,15 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": { "raw": "{{base_url}}/health", "host": ["{{base_url}}"], "path": ["health"] },
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
             "description": "Liveness check. Always returns 200 {\"status\": \"ok\"}."
           },
           "event": [
@@ -39,7 +70,15 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": { "raw": "{{base_url}}/restaurant", "host": ["{{base_url}}"], "path": ["restaurant"] },
+            "url": {
+              "raw": "{{base_url}}/restaurant",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "restaurant"
+              ]
+            },
             "description": "Static restaurant facts: name, timezone, hours, slot_minutes, max_standard_party_size."
           },
           "event": [
@@ -67,12 +106,25 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/availability?date=2026-08-14&time=17:30&party_size=2",
-              "host": ["{{base_url}}"],
-              "path": ["availability"],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "availability"
+              ],
               "query": [
-                { "key": "date", "value": "2026-08-14" },
-                { "key": "time", "value": "17:30" },
-                { "key": "party_size", "value": "2" }
+                {
+                  "key": "date",
+                  "value": "2026-08-14"
+                },
+                {
+                  "key": "time",
+                  "value": "17:30"
+                },
+                {
+                  "key": "party_size",
+                  "value": "2"
+                }
               ]
             },
             "description": "2026-08-14 17:30 has 8 remaining seats in the seed data, so party_size=2 is available with no alternatives offered."
@@ -97,12 +149,25 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/availability?date=2026-08-14&time=18:30&party_size=1",
-              "host": ["{{base_url}}"],
-              "path": ["availability"],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "availability"
+              ],
               "query": [
-                { "key": "date", "value": "2026-08-14" },
-                { "key": "time", "value": "18:30" },
-                { "key": "party_size", "value": "1" }
+                {
+                  "key": "date",
+                  "value": "2026-08-14"
+                },
+                {
+                  "key": "time",
+                  "value": "18:30"
+                },
+                {
+                  "key": "party_size",
+                  "value": "1"
+                }
               ]
             },
             "description": "2026-08-14 18:30 has 0 remaining capacity. available=false and alternatives[] lists up to 3 other same-day slots with enough remaining capacity, sorted by time."
@@ -128,12 +193,25 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/availability?date=2026-08-14&time=16:00&party_size=2",
-              "host": ["{{base_url}}"],
-              "path": ["availability"],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "availability"
+              ],
               "query": [
-                { "key": "date", "value": "2026-08-14" },
-                { "key": "time", "value": "16:00" },
-                { "key": "party_size", "value": "2" }
+                {
+                  "key": "date",
+                  "value": "2026-08-14"
+                },
+                {
+                  "key": "time",
+                  "value": "16:00"
+                },
+                {
+                  "key": "party_size",
+                  "value": "2"
+                }
               ]
             },
             "description": "16:00 on 2026-08-14 is outside the seeded slot grid for that date -> 422 {\"detail\": {\"code\": \"INVALID_SLOT\"}}. This is a graceful, expected outcome, not a server error."
@@ -158,12 +236,25 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/availability?date=2026-08-16&time=18:00&party_size=2",
-              "host": ["{{base_url}}"],
-              "path": ["availability"],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "availability"
+              ],
               "query": [
-                { "key": "date", "value": "2026-08-16" },
-                { "key": "time", "value": "18:00" },
-                { "key": "party_size", "value": "2" }
+                {
+                  "key": "date",
+                  "value": "2026-08-16"
+                },
+                {
+                  "key": "time",
+                  "value": "18:00"
+                },
+                {
+                  "key": "party_size",
+                  "value": "2"
+                }
               ]
             },
             "description": "503-retry note: the FIRST availability request for date=2026-08-16 after any /admin/reset returns HTTP 503 {\"detail\": {\"code\": \"TEMPORARY_UPSTREAM_FAILURE\", \"retry_after_ms\": 500}}. Every subsequent request for that date succeeds normally until the next reset. Run this request twice in a row (Send twice, or Send twice via the Collection Runner) right after Admin Reset to see: 1st send -> 503 with retry_after_ms=500; 2nd send -> 200. The agent's ReservationApiClient retries automatically exactly once, sleeping for the server-given retry_after_ms before retrying -- Postman does not sleep/retry for you, hence this manual two-request demo."
@@ -197,7 +288,10 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
               {
                 "key": "Idempotency-Key",
                 "value": "{{idempotency_key}}",
@@ -207,16 +301,36 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Jordan Lee\",\n  \"phone\": \"+13105550199\",\n  \"date\": \"2026-08-15\",\n  \"time\": \"20:00\",\n  \"party_size\": 2,\n  \"notes\": \"Window seat if available\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/reservations",
-              "host": ["{{base_url}}"],
-              "path": ["reservations"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reservations"
+              ]
             },
             "description": "Creates a reservation. Requires the Idempotency-Key header. Sending the same key again (even with a different body) returns the exact same stored response -- it does not create a second record. An unavailable slot returns 409 {\"detail\": {\"code\": \"SLOT_UNAVAILABLE\", \"alternatives\": [...]}}."
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A create MUST carry a unique Idempotency-Key. Without this the variable",
+                  "// is empty, the API keys every create under \"\", and the next create is",
+                  "// answered from the idempotency map instead of being processed.",
+                  "pm.collectionVariables.set('idempotency_key', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -228,7 +342,92 @@
                   "  pm.expect(json).to.have.property('reservation_id');",
                   "  pm.expect(json).to.have.property('confirmation_code');",
                   "});",
-                  "pm.collectionVariables.set('created_reservation_id', json.reservation_id);"
+                  "pm.test('echoes back what was requested', () => {",
+                  "  pm.expect(json.name).to.eql('Jordan Lee');",
+                  "  pm.expect(json.date).to.eql('2026-08-15');",
+                  "  pm.expect(json.time).to.eql('20:00');",
+                  "  pm.expect(json.party_size).to.eql(2);",
+                  "});",
+                  "pm.collectionVariables.set('created_reservation_id', json.reservation_id);",
+                  "// Kept for the replay request that follows -- do NOT overwrite idempotency_key",
+                  "// before it runs.",
+                  "pm.collectionVariables.set('replay_idempotency_key', pm.collectionVariables.get('idempotency_key'));",
+                  "pm.collectionVariables.set('created_reservation_json', JSON.stringify(json));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Reservation - idempotent replay (same key)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{replay_idempotency_key}}",
+                "description": "REQUIRED. Reusing the same key returns the same stored reservation instead of creating a duplicate -- set a fresh unique value per new booking (e.g. a UUID) in the environment variable before sending."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Jordan Lee\",\n  \"phone\": \"+13105550199\",\n  \"date\": \"2026-08-15\",\n  \"time\": \"20:00\",\n  \"party_size\": 2,\n  \"notes\": \"Window seat if available\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/reservations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            },
+            "description": "Byte-for-byte the previous request, replayed with the SAME Idempotency-Key. The API must return the original reservation unchanged and must NOT create a second record -- the starter README calls this out as required behavior, and it is what protects a caller from a double booking when a response is lost in flight. Run 'Create Reservation' immediately before this one."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Deliberately reuses the key from the preceding create. No new guid here.",
+                  "if (!pm.collectionVariables.get('replay_idempotency_key')) {",
+                  "  throw new Error('Run \"Create Reservation\" first -- this request replays its key.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const original = JSON.parse(pm.collectionVariables.get('created_reservation_json'));",
+                  "const replayed = pm.response.json();",
+                  "pm.test('replay returns the original record field for field', () => {",
+                  "  pm.expect(replayed).to.eql(original);",
+                  "});",
+                  "pm.test('no second reservation was created', (done) => {",
+                  "  pm.sendRequest(",
+                  "    pm.variables.replaceIn('{{base_url}}/reservations/search?phone=' + encodeURIComponent(original.phone)),",
+                  "    (err, res) => {",
+                  "      if (err) { return done(err); }",
+                  "      const ids = res.json().results.map((r) => r.reservation_id);",
+                  "      pm.expect(ids).to.eql([original.reservation_id]);",
+                  "      done();",
+                  "    }",
+                  "  );",
+                  "});"
                 ]
               }
             }
@@ -239,7 +438,10 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
               {
                 "key": "Idempotency-Key",
                 "value": "{{idempotency_key}}",
@@ -249,12 +451,35 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Taylor Kim\",\n  \"phone\": \"+14245550188\",\n  \"date\": \"2026-08-14\",\n  \"time\": \"18:30\",\n  \"party_size\": 1,\n  \"notes\": null\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
-            "url": { "raw": "{{base_url}}/reservations", "host": ["{{base_url}}"], "path": ["reservations"] },
+            "url": {
+              "raw": "{{base_url}}/reservations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            },
             "description": "2026-08-14 18:30 has 0 remaining capacity -> 409 SLOT_UNAVAILABLE with up to 3 alternatives, same shape as the availability endpoint's alternatives[]."
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Its own fresh key. Sharing a key with the create above made this request",
+                  "// return that reservation with HTTP 200 instead of the 409 it asserts.",
+                  "pm.collectionVariables.set('idempotency_key', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -273,21 +498,50 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/reservations/search?phone={{phone}}",
-              "host": ["{{base_url}}"],
-              "path": ["reservations", "search"],
-              "query": [{ "key": "phone", "value": "{{phone}}" }]
+              "raw": "{{base_url}}/reservations/search?phone={{phone_encoded}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reservations",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "{{phone_encoded}}"
+                }
+              ]
             },
-            "description": "Phone is matched after normalizing both sides to \"+<digits>\" -- punctuation in the query value (spaces, dashes, parens) is stripped server-side before comparison."
+            "description": "Phone is matched after normalizing both sides to \"+<digits>\": punctuation in the query value (spaces, dashes, parens) is stripped server-side before comparison. The leading '+' is the exception and must be percent-encoded as %2B -- sent raw it decodes to a space and the search silently returns no results. The pre-request script handles this."
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// '+' in a query string decodes to a space, so a raw {{phone}} silently",
+                  "// matches nothing. Percent-encode it, exactly as the agent's own",
+                  "// ReservationApiClient does (see logs/mock-api.log: phone=%2B1310555...).",
+                  "pm.variables.set('phone_encoded', encodeURIComponent(pm.variables.get('phone')));"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('results is an array', () => pm.expect(pm.response.json().results).to.be.an('array'));"
+                  "const results = pm.response.json().results;",
+                  "pm.test('results is an array', () => pm.expect(results).to.be.an('array'));",
+                  "// Asserting a hit is what catches the '+' encoding trap -- 'is an array' is",
+                  "// satisfied by the empty list the broken query returns.",
+                  "pm.test('finds the seeded booking for this phone', () => {",
+                  "  pm.expect(results.length).to.be.at.least(1);",
+                  "  pm.expect(results.map((r) => r.phone)).to.include(pm.variables.get('phone'));",
+                  "});"
                 ]
               }
             }
@@ -300,9 +554,19 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/reservations/search?confirmation_code={{confirmation_code}}",
-              "host": ["{{base_url}}"],
-              "path": ["reservations", "search"],
-              "query": [{ "key": "confirmation_code", "value": "{{confirmation_code}}" }]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reservations",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "confirmation_code",
+                  "value": "{{confirmation_code}}"
+                }
+              ]
             },
             "description": "confirmation_code matching is case-insensitive (e.g. 'luma-4821' matches 'LUMA-4821')."
           },
@@ -326,8 +590,13 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/reservations/search",
-              "host": ["{{base_url}}"],
-              "path": ["reservations", "search"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reservations",
+                "search"
+              ]
             },
             "description": "Neither phone nor confirmation_code given -> 422 {\"detail\": {\"code\": \"SEARCH_CRITERIA_REQUIRED\"}}."
           },
@@ -348,16 +617,30 @@
           "name": "Update Reservation (PATCH)",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"time\": \"19:00\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/reservations/{{reservation_id}}",
-              "host": ["{{base_url}}"],
-              "path": ["reservations", "{{reservation_id}}"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reservations",
+                "{{reservation_id}}"
+              ]
             },
             "description": "Partial update -- only send the fields you want to change. No Idempotency-Key header (PATCH is not idempotency-key-protected in this API). 404 NOT_FOUND if the id doesn't exist; 409 ALREADY_CANCELLED if the reservation was cancelled; 409 SLOT_UNAVAILABLE + alternatives if the new date/time/party_size doesn't fit."
           },
@@ -381,8 +664,14 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/reservations/{{reservation_id}}/cancel",
-              "host": ["{{base_url}}"],
-              "path": ["reservations", "{{reservation_id}}", "cancel"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reservations",
+                "{{reservation_id}}",
+                "cancel"
+              ]
             },
             "description": "Idempotent: calling this twice on the same reservation_id is safe and returns the same cancelled reservation both times (capacity is only restored once). 404 NOT_FOUND if the id doesn't exist."
           },
@@ -408,13 +697,30 @@
           "name": "Submit Handoff",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"party_size_exceeds_max\",\n  \"customer_phone\": \"+13105550199\",\n  \"conversation_summary\": \"Caller wants a table for 12; needs a human to arrange.\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
-            "url": { "raw": "{{base_url}}/handoff", "host": ["{{base_url}}"], "path": ["handoff"] },
+            "url": {
+              "raw": "{{base_url}}/handoff",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "handoff"
+              ]
+            },
             "description": "Queues a human handoff. The agent should only claim a successful transfer after a 2xx here; on failure it must disclose that and preserve the collected context."
           },
           "event": [
@@ -441,7 +747,16 @@
           "request": {
             "method": "POST",
             "header": [],
-            "url": { "raw": "{{base_url}}/admin/reset", "host": ["{{base_url}}"], "path": ["admin", "reset"] },
+            "url": {
+              "raw": "{{base_url}}/admin/reset",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "reset"
+              ]
+            },
             "description": "Resets all mutable state (capacity, reservations, idempotency cache, the 2026-08-16 failure counter, handoffs) back to the seed data. Run this before a fresh test pass."
           },
           "event": [

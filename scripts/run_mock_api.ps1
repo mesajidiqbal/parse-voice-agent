@@ -52,6 +52,22 @@ if (-not (Test-Path $appFile)) {
     throw "Mock API app.py not found at $appFile. Pass -StarterPath <dir>."
 }
 
+$logDir = Join-Path $repoRoot "logs"
+if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
+$logFile = Join-Path $logDir "mock-api.log"
+
 Write-Host "Mock reservation API -> http://127.0.0.1:$Port/  (source: $StarterPath)" -ForegroundColor Cyan
+Write-Host "Log -> $logFile" -ForegroundColor DarkGray
+# See run_agent.ps1: piping to Tee-Object makes Python block-buffer its output.
+$env:PYTHONUNBUFFERED = "1"
+# Tee: the access log is half the demo evidence (which endpoints were hit, in
+# what order, with what status).
+# 2>&1 turns native stderr into error-stream objects, which "Stop" would treat
+# as terminating mid-run; the explicit exit-code check below replaces it.
+$ErrorActionPreference = "Continue"
 & uv run --directory $repoRoot --with fastapi --with "uvicorn[standard]" `
-    uvicorn "app:app" --app-dir $StarterPath --host 127.0.0.1 --port $Port
+    uvicorn "app:app" --app-dir $StarterPath --host 127.0.0.1 --port $Port 2>&1 |
+    Tee-Object -FilePath $logFile
+# Tee is safe here now that Python is unbuffered (this is the starter's own app,
+# so it cannot use our structlog file). PS 5.1 writes it UTF-16LE.
+if ($LASTEXITCODE -ne 0) { throw "uv exited with code $LASTEXITCODE" }

@@ -5,9 +5,10 @@ One caller, one :class:`~pipecat.pipeline.worker.PipelineWorker`, one
 :class:`~voice_agent.conversation.state.SessionState`::
 
     transport.input -> STT -> SessionGate -> user aggregator -> LLM -> TTS
-        -> transport.output -> assistant aggregator
+        -> SpeechOriginGate -> transport.output -> BotSpeechGate
+        -> assistant aggregator
 
-Three 1.6 specifics shape this file:
+Four 1.6 specifics shape this file:
 
 * VAD and turn-taking configuration hang off the **user aggregator**
   (``LLMUserAggregatorParams``), not off the transport as in earlier versions.
@@ -25,9 +26,55 @@ Three 1.6 specifics shape this file:
   context to the LLM before ``on_user_turn_stopped`` fires, so neither can
   register an utterance or invalidate a confirmation in time. See that module's
   docstring for the ordering argument.
+* :class:`~voice_agent.pipeline.session_wiring.SpeechOriginGate` and
+  :class:`~voice_agent.pipeline.session_wiring.BotSpeechGate` bracket
+  ``transport.output()`` because 1.6 routes non-timed frames through the output
+  transport's audio queue: a ``TTSTextFrame`` only appears below the transport
+  once the audio queued ahead of it has been written, and an interruption
+  discards whatever was still queued. That is what makes "the caller heard this
+  readback" a fact rather than a guess.
 
 ``enable_metrics`` is on because the latency observer is fed entirely by
 ``MetricsFrame``; turning it off silently produces an empty latency table.
+
+Connect time (CP5c)
+-------------------
+
+The agent no longer opens by running the LLM. ``on_client_connected`` queues a
+``TTSSpeakFrame`` carrying the fixed greeting, which reaches the caller in one TTS
+round trip instead of an LLM round trip plus a TTS round trip, and spends no
+generative request at all.
+
+The greeting still has to end up in the LLM context, or the model — which sees
+only the system prompt and the caller's first sentence — will greet the caller a
+second time. In Pipecat 1.6 that is what ``TTSSpeakFrame.append_to_context``
+(default ``True``) buys, and the path is worth naming because it runs through
+three processors rather than being a flag the context reads:
+
+* ``TTSService.process_frame`` computes
+  ``push_assistant_aggregation = frame.append_to_context and not
+  self._llm_response_started`` and stamps that plus ``append_to_context`` onto the
+  ``TTSContext`` for this utterance (``services/tts_service.py``).
+* Every ``TTSStartedFrame`` and ``TTSTextFrame`` for that context is stamped with
+  ``append_to_context``. The assistant aggregator opens a turn on the started
+  frame (``_handle_tts_started``) and accumulates the text frame
+  (``_handle_text``); the ``AggregatedTextFrame`` emitted *before* synthesis is
+  explicitly stamped ``append_to_context=False``, so the same words are not
+  counted twice.
+* On ``TTSStoppedFrame`` the service pushes one ``LLMAssistantPushAggregationFrame``,
+  and the aggregator's ``_handle_push_aggregation`` commits the accumulated text as
+  **one** ``{"role": "assistant"}`` message, then clears its turn timestamp — so the
+  ``EndFrame``'s own ``_trigger_assistant_turn_stopped`` finds nothing left to
+  flush and cannot append a second copy.
+
+``tests/test_greeting.py`` asserts the count on a real pipeline rather than
+trusting that reading: one greeting, exactly one assistant message, and the
+caller's first turn after it.
+
+``WarmStart`` is fired from the same handler, *after* the greeting frame is
+queued, so the caller's first real turn does not inherit the cold-start cost the
+greeting used to absorb. It is cancelled when the call ends; see that module for
+why none of its failure modes may reach this one.
 """
 
 from __future__ import annotations
@@ -38,7 +85,7 @@ import structlog
 from pipecat.adapters.schemas.tools_schema import ToolsSchema
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADParams
-from pipecat.frames.frames import EndFrame, LLMRunFrame, TTSSpeakFrame
+from pipecat.frames.frames import EndFrame, TTSSpeakFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -62,15 +109,18 @@ from pipecat.workers.runner import WorkerRunner
 from voice_agent.conversation.state import SessionState
 from voice_agent.core.config import settings
 from voice_agent.pipeline.latency_observer import LatencyObserver
-from voice_agent.pipeline.prompt import build_system_prompt
+from voice_agent.pipeline.prompt import build_greeting, build_system_prompt
 from voice_agent.pipeline.providers import build_llm, build_stt, build_tts
 from voice_agent.pipeline.session_wiring import (
+    BotSpeechGate,
     IdleAction,
     IdlePolicy,
     SessionGate,
     SessionWiring,
+    SpeechOriginGate,
 )
 from voice_agent.pipeline.tools_adapter import build_tool_schemas
+from voice_agent.pipeline.warm_start import WarmStart
 from voice_agent.reservations.client import ReservationApiClient
 
 logger = structlog.get_logger(__name__)
@@ -104,11 +154,19 @@ class VoiceCall:
     runner: WorkerRunner
     latency: LatencyObserver
     wiring: SessionWiring
+    warm_start: WarmStart
 
     async def run(self) -> None:
         """Run the pipeline until the caller disconnects or the bot ends the call."""
-        await self.runner.add_workers(self.worker)
-        await self.runner.run()
+        try:
+            await self.runner.add_workers(self.worker)
+            await self.runner.run()
+        finally:
+            # Every way a call can end passes through here — caller hangup, bot
+            # end_call, idle timeout, a transport error — which is why the
+            # warm-up is closed here and not in the disconnect handler alone.
+            # A bot-initiated EndFrame never fires ``on_client_disconnected``.
+            await self.warm_start.aclose()
 
 
 def build_call(
@@ -139,7 +197,14 @@ def build_call(
     aggregators = LLMContextAggregatorPair(
         context,
         user_params=LLMUserAggregatorParams(
-            vad_analyzer=SileroVADAnalyzer(params=VADParams()),
+            vad_analyzer=SileroVADAnalyzer(
+                params=VADParams(
+                    confidence=settings.vad_confidence,
+                    start_secs=settings.vad_start_secs,
+                    stop_secs=settings.vad_stop_secs,
+                    min_volume=settings.vad_min_volume,
+                )
+            ),
             user_idle_timeout=settings.idle_timeout_secs,
             user_turn_strategies=UserTurnStrategies(
                 start=[VADUserTurnStartStrategy()],
@@ -152,7 +217,11 @@ def build_call(
                 # TurnAnalyzerUserTurnStopStrategy — the reason it was not
                 # chosen (a Smart Turn v3 model download on the demo path) is a
                 # deployment constraint, not a behavioural preference.
-                stop=[SpeechTimeoutUserTurnStopStrategy()],
+                stop=[
+                    SpeechTimeoutUserTurnStopStrategy(
+                        user_speech_timeout=settings.user_speech_timeout_secs
+                    )
+                ],
             ),
         ),
         assistant_params=LLMAssistantAggregatorParams(),
@@ -173,13 +242,21 @@ def build_call(
             user_aggregator,
             llm,
             tts,
+            # The two halves of readback delivery, one on each side of the
+            # output transport: the first stamps each spoken segment with the
+            # confirmation that was pending when it was synthesized, the second
+            # sees that same frame emerge *after* its audio was written to the
+            # caller. Neither position is interchangeable — see session_wiring.
+            SpeechOriginGate(wiring),
             transport.output(),
+            BotSpeechGate(wiring),
             aggregators.assistant(),
         ]
     )
 
     latency = LatencyObserver(session.session_id)
     idle = IdlePolicy(reprompt=IDLE_REPROMPT, goodbye=IDLE_GOODBYE)
+    warm_start = WarmStart(llm, session_id=session.session_id, enabled=settings.llm_warm_start)
 
     worker = PipelineWorker(
         pipeline,
@@ -207,6 +284,8 @@ def build_call(
         worker=worker,
         session=session,
         idle=idle,
+        greeting=build_greeting(),
+        warm_start=warm_start,
     )
 
     runner = WorkerRunner(handle_sigint=False)
@@ -216,8 +295,16 @@ def build_call(
         stt=type(stt).__name__,
         llm=type(llm).__name__,
         tts=type(tts).__name__,
+        warm_start=warm_start.enabled,
     )
-    return VoiceCall(session=session, worker=worker, runner=runner, latency=latency, wiring=wiring)
+    return VoiceCall(
+        session=session,
+        worker=worker,
+        runner=runner,
+        latency=latency,
+        wiring=wiring,
+        warm_start=warm_start,
+    )
 
 
 def _wire_events(
@@ -228,18 +315,31 @@ def _wire_events(
     worker: PipelineWorker,
     session: SessionState,
     idle: IdlePolicy,
+    greeting: str,
+    warm_start: WarmStart,
 ) -> None:
     """Attach every event handler. Kept separate so ``build_call`` stays readable."""
 
     @transport.event_handler("on_client_connected")
     async def on_client_connected(_transport: object, _client: object) -> None:
         logger.info("CLIENT_CONNECTED", session_id=session.session_id)
-        # The agent speaks first: run the LLM against the system prompt alone.
-        await worker.queue_frame(LLMRunFrame())
+        # The agent speaks first, and it does not need the LLM to do it: this
+        # sentence never varies. `append_to_context=True` (1.6's default, stated
+        # here because the whole design turns on it) is what puts the greeting in
+        # front of the model as its own assistant turn — without it the model
+        # would open the caller's first turn believing it had not spoken yet, and
+        # greet them a second time. See this module's docstring for the path that
+        # makes it exactly one message.
+        await worker.queue_frame(TTSSpeakFrame(greeting, append_to_context=True))
+        # After the greeting is queued, never before: `start` only schedules a
+        # task, but ordering the two statements this way makes the "warm-up must
+        # not delay the greeting" rule visible rather than incidental.
+        warm_start.start()
 
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(_transport: object, _client: object) -> None:
         logger.info("CLIENT_DISCONNECTED", session_id=session.session_id)
+        await warm_start.aclose()
         await worker.cancel(reason="client_disconnected")
 
     @user_aggregator.event_handler("on_user_turn_started")

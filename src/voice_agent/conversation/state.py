@@ -15,18 +15,29 @@ reservation passes through the invariants enforced here:
   A fingerprint that is executing is in the in-flight registry; a fingerprint
   that finished successfully is in the executed cache. Duplicate tool calls hit
   one or the other and never reach the API twice.
-* **Interruptions invalidate, they do not erase.** ``record_barge_in()`` (the
-  barge-in hook) clears a pending confirmation but keeps every collected field,
-  so a correction updates one value and retains the rest.
+* **Interruptions invalidate what the caller has not heard.**
+  ``record_barge_in()`` (the barge-in hook) clears a pending confirmation whose
+  readback never reached the caller, and keeps every collected field, so a
+  correction updates one value and retains the rest. Once the readback's own
+  details have been played out (``mark_readback_delivered()``, which checks the
+  operation's id *and* the words that were actually spoken), the overlap is the
+  caller answering early rather than the caller cutting in blind, so the
+  confirmation survives the interruption and their words are judged normally —
+  a correction or a rejection in them still invalidates. See ADR §6 and
+  ``pipeline/session_wiring.py`` for why "delivered" is a fact about playout and
+  not about whether audio happened to still be running.
 * **A closed session accepts nothing.** ``aclose()`` sets ``closed`` under the
   lock; every later state transition is refused, so a handler still inside an
   HTTP call when the caller hangs up cannot repopulate a dead session.
 
 Wiring contract for CP4 (getting this wrong disarms the safety core): call
-:meth:`SessionState.register_user_utterance` once per final user transcript, and
-:meth:`SessionState.record_barge_in` **only** on an actual barge-in. Calling
-both on every turn would invalidate every confirmation before it could ever be
-approved.
+:meth:`SessionState.register_user_utterance` once per final user transcript,
+:meth:`SessionState.record_barge_in` **only** on an actual barge-in, and
+:meth:`SessionState.mark_readback_delivered` for played-out speech together with
+the readback id it was *authored* under. Calling the first two on every turn
+would invalidate every confirmation before it could ever be approved; passing
+the third an id read off current session state rather than off authorship would
+let a "yes" approve details that were never read to the caller.
 
 Locking discipline: the lock guards *state transitions*, which are all short and
 synchronous. Handlers deliberately release it across network I/O — holding a
@@ -58,6 +69,11 @@ from voice_agent.conversation.confirmation import (
     evaluate_confirmation,
     has_correction_signal,
 )
+from voice_agent.conversation.readback import (
+    delivery_requirement,
+    evidenced_fields,
+    readback_reached_caller,
+)
 from voice_agent.core.logging_setup import bind_session
 from voice_agent.reservations.schemas import Reservation
 from voice_agent.restaurant import mask_confirmation_code, mask_phone
@@ -67,6 +83,19 @@ logger = structlog.get_logger(__name__)
 DRAFT_FIELDS: tuple[str, ...] = ("name", "phone", "date", "time", "party_size", "notes")
 #: Fields that must be present before a create can even be proposed.
 REQUIRED_DRAFT_FIELDS: tuple[str, ...] = ("name", "phone", "date", "time", "party_size")
+
+#: How many times the same unexecuted operation may be *re-proposed* as a full
+#: readback before the anti-livelock valve opens. Beyond this the tool result
+#: tells the LLM to ask one short closed question instead of reading the whole
+#: thing again — see :attr:`SessionState.readback_repeats`. Two is the point at
+#: which a caller has demonstrably heard the details and repeating them is no
+#: longer informative; the live 2026-08-02 call repeated them forever.
+#:
+#: This bounds the *proposal* path only. An UNCLEAR verdict — the caller answered
+#: and it was not a yes — goes to the closed question immediately, without
+#: waiting for the valve: re-reading a paragraph the caller has just responded to
+#: is what made the same call feel like it asked twice.
+MAX_FULL_READBACKS = 2
 
 
 @dataclass(slots=True)
@@ -182,6 +211,12 @@ class SessionState:
         self.last_utterance: str | None = None
         self.last_utterance_generation = -1
         self._spent_utterance_generations: set[int] = set()
+        #: Anti-livelock counter: how many times running the *same* fingerprint
+        #: has been handed back to the LLM to read out without executing. Reset
+        #: when the fingerprint changes (a correction) and when the operation
+        #: finally runs, so it only ever counts a genuine repeat.
+        self._readback_fingerprint: OperationFingerprint | None = None
+        self._readback_repeats = 0
 
         # --- duplicate prevention -------------------------------------------
         self._executed: dict[OperationFingerprint, ExecutedOperation] = {}
@@ -220,15 +255,38 @@ class SessionState:
         return self.generation
 
     def record_barge_in(self, *, reason: str = "interruption") -> int:
-        """Barge-in / interruption hook: bump the turn generation and invalidate.
+        """Barge-in / interruption hook: bump the turn generation, invalidate if unheard.
 
-        Collected data survives; only the pending confirmation dies. Called by
-        the CP4 pipeline on user barge-in **only** — the name says so on purpose,
-        because calling this on every turn would kill every confirmation before
-        it could be approved.
+        Collected data always survives. The pending confirmation dies only when
+        its readback has **not** been delivered — the caller cut in before the
+        details reached them, so there is nothing they could be approving.
+
+        When the readback *has* been delivered the confirmation stands and the
+        overlapping utterance is treated as a normal answering turn. That is not
+        a hole in "collected is not confirmed": the utterance still has to reach
+        :meth:`resolve_confirmation` on a later generation than the proposal, be
+        unspent, and be read as ``APPROVED`` by
+        :func:`~voice_agent.conversation.confirmation.evaluate_confirmation` —
+        anything carrying a correction or a rejection invalidates on the normal
+        path. Without this, natural overlapping speech ("yes" over the tail of
+        the sentence the caller has already heard) livelocked the whole
+        confirmation protocol; see ADR §6.
+
+        Called by the CP4 pipeline on user barge-in **only** — the name says so
+        on purpose, because calling this on every turn would kill every
+        confirmation before it could be approved.
         """
         self.generation += 1
-        self.invalidate_pending(reason)
+        pending = self.pending
+        if pending is not None and pending.readback_delivered:
+            logger.info(
+                "BARGE_IN_OVER_DELIVERED_READBACK",
+                session_id=self.session_id,
+                kind=pending.kind.value,
+                generation=self.generation,
+            )
+        else:
+            self.invalidate_pending(reason)
         logger.info(
             "TURN_GENERATION_BUMPED",
             session_id=self.session_id,
@@ -238,6 +296,80 @@ class SessionState:
         return self.generation
 
     # --- confirmation machine ---------------------------------------------
+
+    @property
+    def readback_repeats(self) -> int:
+        """How many times the standing operation's readback has been issued unexecuted.
+
+        1 on the first proposal. Above :data:`MAX_FULL_READBACKS` the tool layer
+        stops asking the LLM to re-read the details and asks for one short
+        closed question instead.
+        """
+        return self._readback_repeats
+
+    def note_readback_issued(self, fingerprint: OperationFingerprint) -> int:
+        """Count one hand-back of ``fingerprint``'s readback to the LLM. Lock held."""
+        if fingerprint != self._readback_fingerprint:
+            self._readback_fingerprint = fingerprint
+            self._readback_repeats = 0
+        self._readback_repeats += 1
+        return self._readback_repeats
+
+    def mark_readback_delivered(self, readback_id: str, spoken: str) -> bool:
+        """Record played-out speech against this readback; report whether it completes it.
+
+        Called by the CP4 pipeline's
+        :class:`~voice_agent.pipeline.session_wiring.BotSpeechGate` for each
+        spoken segment that has been played out by the output transport, tagged
+        with the ``readback_id`` it was *authored* under. Two things have to be
+        true and neither of them is "the bot said something":
+
+        * ``readback_id`` must be this proposal's own. Speech written before this
+          operation was proposed carries another id (or none), so it delivers
+          nothing however late its audio drains — the hole a filler still playing
+          when the tool proposed used to open.
+        * the accumulated text must actually carry **every decision-critical
+          field of this operation**, judged against this readback's own values by
+          :func:`~voice_agent.conversation.readback.readback_reached_caller`. A
+          turn that opens "Great." has delivered nothing yet; a create is
+          delivered once the date, the time *and* the party size have played, and
+          not one field earlier — the field the caller has not heard is exactly
+          the one they might have rejected (2026-08-02).
+
+        Returns whether *this* call was the one that completed the readback, so
+        the caller can log the transition exactly once.
+        """
+        pending = self.pending
+        if (
+            pending is None
+            or pending.status is not ConfirmationStatus.PROPOSED
+            or pending.readback_delivered
+            or pending.readback_id != readback_id
+        ):
+            return False
+        segment = spoken.strip()
+        if segment:
+            pending.spoken_readback = f"{pending.spoken_readback} {segment}".strip()
+        if not readback_reached_caller(pending.readback, pending.spoken_readback, pending.kind):
+            logger.debug(
+                "READBACK_PARTIALLY_SPOKEN",
+                session_id=self.session_id,
+                kind=pending.kind.value,
+                fields=sorted(evidenced_fields(pending.readback, pending.spoken_readback)),
+                critical=[
+                    sorted(option)
+                    for option in delivery_requirement(pending.readback, pending.kind)
+                ],
+            )
+            return False
+        pending.readback_delivered = True
+        logger.info(
+            "READBACK_DELIVERED",
+            session_id=self.session_id,
+            kind=pending.kind.value,
+            generation=self.generation,
+        )
+        return True
 
     def invalidate_pending(self, reason: str) -> bool:
         """Drop a PROPOSED confirmation. Returns True when something was dropped.
@@ -301,7 +433,9 @@ class SessionState:
             # Approval is single-shot: one "yes" approves one operation.
             return ConfirmationOutcome.PROPOSED, pending
 
-        verdict = evaluate_confirmation(utterance)
+        # The pending kind is part of the judgement, not context for it: during a
+        # cancel the caller approves with the same verb they would refuse with.
+        verdict = evaluate_confirmation(utterance, pending.kind)
         logger.info(
             "CONFIRMATION_EVALUATED",
             session_id=self.session_id,
@@ -320,6 +454,12 @@ class SessionState:
         if verdict is ConfirmationVerdict.CORRECTION:
             self.invalidate_pending("correction_in_utterance")
             return ConfirmationOutcome.CORRECTION, pending
+        # The caller answered and it was not a yes. The tool layer answers an
+        # UNCLEAR with one short closed question rather than the whole readback,
+        # but this operation has still gone another round without executing, so
+        # it counts: a later *re-proposal* of the same fingerprint must not
+        # restart the caller at a full readback they have already sat through.
+        self.note_readback_issued(fingerprint)
         return ConfirmationOutcome.UNCLEAR, pending
 
     def _propose(
@@ -339,11 +479,17 @@ class SessionState:
         )
         self.pending = pending
         self.confirmation_status = ConfirmationStatus.PROPOSED
+        # Only a real (re-)proposal counts: the "nothing said yet" and "already
+        # spent" branches above return the standing pending without issuing a
+        # new readback, and a duplicate tool call inside one turn must not push
+        # the valve open.
+        repeats = self.note_readback_issued(fingerprint)
         logger.info(
             "CONFIRMATION_PROPOSED",
             session_id=self.session_id,
             kind=kind.value,
             generation=self.generation,
+            readback_repeats=repeats,
         )
         return pending
 
@@ -428,6 +574,10 @@ class SessionState:
             event.set()
         self.pending = None
         self.confirmation_status = ConfirmationStatus.NONE
+        # The operation ran (or definitively failed): the next readback for this
+        # fingerprint starts a fresh count.
+        self._readback_fingerprint = None
+        self._readback_repeats = 0
         logger.info(
             "EXECUTION_FINISHED",
             session_id=self.session_id,
@@ -529,6 +679,7 @@ def new_session(session_id: str | None = None) -> SessionState:
 
 __all__ = [
     "DRAFT_FIELDS",
+    "MAX_FULL_READBACKS",
     "REQUIRED_DRAFT_FIELDS",
     "AttemptedOperation",
     "ConfirmationOutcome",

@@ -13,6 +13,7 @@ from typing import Any, cast
 import pytest
 
 from voice_agent.conversation.confirmation import (
+    SHORT_APPROVAL_MAX_TOKENS,
     ConfirmationOutcome,
     ConfirmationStatus,
     ConfirmationVerdict,
@@ -286,6 +287,218 @@ def test_yes_must_open_the_utterance() -> None:
     # "rather" is a correction marker, so this lands on CORRECTION — either way
     # the only thing that matters is that it is not an approval.
     assert evaluate_confirmation("I'd rather not, yes I'm sure") is not ConfirmationVerdict.APPROVED
+
+
+# --- operation-aware lexicon: a pending cancel -------------------------------
+#
+# Live call 2026-08-02. The caller was asked "shall I cancel it?" and answered
+# with the cancel verb — which is also how you refuse a *booking*, so
+# "cancel that" sat in NEGATION_PHRASES and the exact words meaning "do it"
+# scored as "don't". The agent asked again; the caller believed they had already
+# said yes. `evaluate_confirmation` now takes the PendingKind it is judging.
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    [
+        "cancel it",
+        "cancel that",
+        "cancel this",
+        "cancel the reservation",
+        "cancel the booking",
+        "cancel my booking",
+        "cancel my table",
+        "please cancel it",  # "please" is a leading filler, not a yes-word
+        "yes, cancel it",
+        "yes cancel that",
+        "go ahead and cancel it",
+        "Cancel that.",  # casing and punctuation are normalized away
+    ],
+)
+def test_naming_the_cancel_action_approves_a_pending_cancel(utterance: str) -> None:
+    assert evaluate_confirmation(utterance, PendingKind.CANCEL) is ConfirmationVerdict.APPROVED
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    [
+        # The carve-out may not swallow a plain refusal of the cancellation.
+        "no",
+        "nope",
+        "nah",
+        "never mind",
+        "nevermind",
+        "forget it",
+        "hold off",
+        # ...nor one that names the action inside a refusal of it. The phrase is
+        # removed and what is left is scanned again, so these "no"s survive.
+        "no, don't cancel it",
+        "don't cancel it",
+        "no, cancel that",
+        "never mind, cancel it",
+    ],
+)
+def test_a_refusal_of_a_pending_cancel_is_still_a_refusal(utterance: str) -> None:
+    assert evaluate_confirmation(utterance, PendingKind.CANCEL) is ConfirmationVerdict.REJECTION
+
+
+@pytest.mark.parametrize(
+    ("utterance", "expected"),
+    [
+        # A correction still wins outright: it is checked before the carve-out.
+        ("actually cancel the Saturday one", ConfirmationVerdict.CORRECTION),
+        ("cancel it and make it 4 instead", ConfirmationVerdict.CORRECTION),
+        # ...and so does a hedge. Naming the action is not enough on its own.
+        ("cancel it if that is possible", ConfirmationVerdict.UNCLEAR),
+        ("cancel it, is that right?", ConfirmationVerdict.UNCLEAR),
+        # A negation left behind once the phrase is removed refuses outright,
+        # even when the leftover is only the hedge's own wording.
+        ("cancel it if there is no fee", ConfirmationVerdict.REJECTION),
+    ],
+)
+def test_a_hedged_or_corrected_cancel_never_approves(
+    utterance: str, expected: ConfirmationVerdict
+) -> None:
+    assert evaluate_confirmation(utterance, PendingKind.CANCEL) is expected
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    [
+        # Re-review MUST-FIX 3, found independently by both reviewers. "Cancel
+        # this" was matched as the cancel action wherever it appeared, so a
+        # caller asking to abandon the *conversation* — the one thing they are
+        # most likely to say with these words while a cancellation is standing —
+        # had their reservation deleted instead.
+        "cancel this call",
+        "cancel this conversation",
+        "cancel this request",
+        "cancel the call",
+        "cancel this chat",
+        "please cancel this call",
+    ],
+)
+def test_cancelling_the_conversation_does_not_cancel_the_reservation(utterance: str) -> None:
+    """The object noun decides. "Cancel it" is the booking; "cancel this call" is not."""
+    assert evaluate_confirmation(utterance, PendingKind.CANCEL) is ConfirmationVerdict.REJECTION
+
+
+@pytest.mark.parametrize("kind", [None, PendingKind.CREATE, PendingKind.MODIFY])
+@pytest.mark.parametrize(
+    ("utterance", "expected"),
+    [
+        # The other direction of the same trap: while a *booking* is pending,
+        # "cancel that" means abandon it. Unchanged, and that is the point —
+        # the carve-out is scoped to the operation it was written for.
+        ("cancel that", ConfirmationVerdict.REJECTION),
+        ("yes cancel that", ConfirmationVerdict.REJECTION),
+        ("cancel it", ConfirmationVerdict.UNCLEAR),
+        ("cancel the reservation", ConfirmationVerdict.UNCLEAR),
+        ("cancel my booking", ConfirmationVerdict.UNCLEAR),
+        ("please cancel it", ConfirmationVerdict.UNCLEAR),
+    ],
+)
+def test_the_cancel_carve_out_does_not_apply_to_create_or_modify(
+    kind: PendingKind | None, utterance: str, expected: ConfirmationVerdict
+) -> None:
+    assert evaluate_confirmation(utterance, kind) is expected
+
+
+# --- widened approval opener --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    [
+        "that's fine",
+        "thats fine",
+        "sounds right to me",
+        "that's fine by me",
+        "please go ahead and book it",
+        "yeah that's fine",
+        "for me that is perfect",
+    ],
+)
+def test_a_short_utterance_may_carry_its_yes_anywhere(utterance: str) -> None:
+    """Natural approvals that do not *start* with a yes-word (<= 6 tokens)."""
+    assert evaluate_confirmation(utterance) is ConfirmationVerdict.APPROVED
+
+
+def test_the_widened_rule_stops_at_the_token_limit() -> None:
+    """Length is the whole guard, so the boundary is asserted from both sides.
+
+    Past :data:`SHORT_APPROVAL_MAX_TOKENS` only the start-anchored rule applies,
+    which is what keeps a trailing yes from rescuing a sentence that opened as
+    something else.
+    """
+    at_the_limit = "coming from the airport so yes"
+    assert len(at_the_limit.split()) == SHORT_APPROVAL_MAX_TOKENS
+    assert evaluate_confirmation(at_the_limit) is ConfirmationVerdict.APPROVED
+
+    one_token_longer = f"we are {at_the_limit}"
+    assert len(one_token_longer.split()) == SHORT_APPROVAL_MAX_TOKENS + 2
+    assert evaluate_confirmation(one_token_longer) is ConfirmationVerdict.UNCLEAR
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    [
+        # Re-review MUST-FIX 4. YES_PHRASES carried bare adjectives, so any short
+        # transcript that merely *used* one approved: the noisy STT output of a
+        # caller talking about the room, the menu or the time of day executed a
+        # booking. Both reviewers found it independently.
+        "the right table is outside",
+        "fine dining sounds expensive",
+        "at the right table",
+        "that is fine for now",
+        "is the great room free",
+        "we want the right one",
+    ],
+)
+def test_a_short_utterance_that_merely_uses_a_yes_word_approves_nothing(utterance: str) -> None:
+    """A yes-word inside a noun phrase is not assent, however short the sentence."""
+    assert evaluate_confirmation(utterance) is not ConfirmationVerdict.APPROVED
+
+
+#: Every utterance the lexicon exists to refuse. Their verdicts are the safety
+#: property, so they are re-asserted against *each* PendingKind: neither the
+#: cancel carve-out nor the widened opener may move any of them.
+ADVERSARIAL_CASES: tuple[tuple[str, ConfirmationVerdict], ...] = (
+    ("the right table is outside", ConfirmationVerdict.UNCLEAR),
+    ("fine dining sounds expensive", ConfirmationVerdict.UNCLEAR),
+    ("at the right table", ConfirmationVerdict.UNCLEAR),
+    ("yes but make it 7", ConfirmationVerdict.CORRECTION),
+    ("yes, 7:30 instead", ConfirmationVerdict.CORRECTION),
+    ("yeah for 4 people", ConfirmationVerdict.CORRECTION),
+    ("actually make it four people", ConfirmationVerdict.CORRECTION),
+    ("wait, Saturday", ConfirmationVerdict.CORRECTION),
+    ("sure, but the name is Sam", ConfirmationVerdict.CORRECTION),
+    ("yes 8pm", ConfirmationVerdict.CORRECTION),
+    ("yes, a bit later", ConfirmationVerdict.CORRECTION),
+    ("sure, but another table", ConfirmationVerdict.CORRECTION),
+    ("I'd rather not, yes I'm sure", ConfirmationVerdict.CORRECTION),
+    ("no", ConfirmationVerdict.REJECTION),
+    ("nope", ConfirmationVerdict.REJECTION),
+    ("that's not right", ConfirmationVerdict.REJECTION),
+    ("No, problem with that time", ConfirmationVerdict.REJECTION),
+    ("I don't think so, yes", ConfirmationVerdict.REJECTION),
+    ("yes if we can get a window seat", ConfirmationVerdict.UNCLEAR),
+    ("sure, what did you say?", ConfirmationVerdict.UNCLEAR),
+    ("yeah, as long as it is upstairs", ConfirmationVerdict.UNCLEAR),
+    ("okay, is that right?", ConfirmationVerdict.UNCLEAR),
+    ("sure, how long do we have the table", ConfirmationVerdict.UNCLEAR),
+    ("what's the parking situation", ConfirmationVerdict.UNCLEAR),
+    ("no notes", ConfirmationVerdict.UNCLEAR),
+    ("", ConfirmationVerdict.UNCLEAR),
+)
+
+
+@pytest.mark.parametrize("kind", [None, PendingKind.CREATE, PendingKind.MODIFY, PendingKind.CANCEL])
+@pytest.mark.parametrize(("utterance", "expected"), ADVERSARIAL_CASES)
+def test_the_adversarial_cases_keep_their_verdicts_for_every_kind(
+    kind: PendingKind | None, utterance: str, expected: ConfirmationVerdict
+) -> None:
+    assert evaluate_confirmation(utterance, kind) is expected
 
 
 # --- confirmation lifecycle ---------------------------------------------------

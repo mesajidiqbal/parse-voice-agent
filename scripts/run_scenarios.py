@@ -17,7 +17,10 @@ The loop is the real one, minus audio::
 
 Everything the pipeline puts in front of the model is reused verbatim:
 
-* the system prompt from :mod:`voice_agent.pipeline.prompt`;
+* the system prompt from :mod:`voice_agent.pipeline.prompt`, and the fixed
+  greeting from the same module — seeded as the model's first turn exactly as
+  the pipeline's ``TTSSpeakFrame`` seeds it, because since CP5c the agent's
+  opening line is spoken rather than generated;
 * the tool schemas *and their handlers* from
   :func:`voice_agent.pipeline.tools_adapter.build_tool_schemas` — ``end_call``
   included — converted to Gemini's wire format by the same adapter the pipeline
@@ -83,7 +86,7 @@ from voice_agent.conversation.state import new_session
 from voice_agent.conversation.tools import TimeFormatError, normalize_time
 from voice_agent.core.config import settings
 from voice_agent.core.logging_setup import configure_logging
-from voice_agent.pipeline.prompt import build_system_prompt
+from voice_agent.pipeline.prompt import build_greeting, build_system_prompt
 from voice_agent.pipeline.tools_adapter import build_tool_schemas
 from voice_agent.reservations.client import ReservationApiClient
 from voice_agent.restaurant import (
@@ -1147,10 +1150,16 @@ class ScenarioDriver:
             )
             contents: list[types.Content] = []
 
-            # The pipeline queues an LLMRunFrame on connect so the agent speaks
-            # first; with no user message in the context, pipecat's Gemini
-            # adapter replays the system instruction as a user turn. Same here.
-            await self._turn(recording, schemas, worker, config, contents, transport)
+            # CP5c: the pipeline no longer runs the LLM at connect. It queues a
+            # TTSSpeakFrame carrying the fixed greeting, and Pipecat writes that
+            # utterance into the context as one assistant turn
+            # (`TTSSpeakFrame.append_to_context`, proved in tests/test_greeting).
+            # Seeding the same model turn here is what keeps this driver a mirror
+            # of the pipeline: replaying a generative opening turn instead would
+            # measure a conversation the agent never has.
+            greeting = build_greeting()
+            contents.append(types.Content(role="model", parts=[types.Part(text=greeting)]))
+            recording.turns.append(Turn("agent", greeting))
 
             for line in scenario["script"]:
                 text = line

@@ -1,0 +1,128 @@
+# Evidence file â€” committed for the final-review fix (CP7b Â§2)
+#
+# Source: logs/rerun-console.log (untracked; logs/ is gitignored). This is the FULL captured
+# console output of a same-day interim scenario re-run, 2026-08-01 17:34:06 local, wall 290 s
+# (referred to in docs/EVALUATION_RESULTS.md's "Latency" section as the "order-of-magnitude
+# aside, from a different run" â€” it is NOT the T1-T7 evidence run cited elsewhere in that
+# document, and is not claimed to be).
+#
+# What was masked: nothing was redacted by this copy step. The application itself masks phone
+# numbers and confirmation codes at every logging seam before a line is ever written (mask_phone /
+# mask_confirmation_code) â€” every phone number below reads "+1********NN" and every confirmation
+# code reads "LUMA-***<char>" rather than a real value. This file was checked for unmasked phone
+# numbers, confirmation codes, API keys and secrets before being committed; none were found.
+#
+# What was changed from the original file: ANSI color escape codes were stripped so the log reads
+# as plain text here; no other bytes were added, removed or reordered. Two non-ASCII bytes in the
+# original console output (mangled console-encoding artifacts from Windows terminal output, not
+# meaningful content) render as a replacement character below; left as-is rather than guessed at.
+# ---------------------------------------------------------------------------------------------
+2026-08-01 17:33:57.170 | INFO     | pipecat:<module>:54 - \u14da\u160f\u15e2 Pipecat 1.6.0 (Python 3.13.14 (main, Jul 18 2026, 17:10:39) [MSC v.1944 64 bit (AMD64)]) \u14da\u160f\u15e2
+[state] reusing finished scenarios ['T1'] from logs\cp5-rerun-state.json
+[mock-api] reusing the server already listening on http://127.0.0.1:8000
+[T1] re-evaluated from logs\cp5-rerun-state.json: PASS (3/3)
+[T2] Unavailable time …
+2026-08-01T12:04:06.279321Z [info     ] SESSION_STARTED                session_id=scenario-t2
+2026-08-01T12:04:06.308124Z [info     ] RESERVATION_API_ADMIN_RESET    elapsed_ms=28.093 session_id=scenario-t2
+2026-08-01T12:04:13.382914Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=12.828 session_id=scenario-t2
+2026-08-01T12:04:13.383750Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=13.848 session_id=scenario-t2
+2026-08-01T12:04:25.431124Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=16.208 session_id=scenario-t2
+2026-08-01T12:04:25.432125Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=17.457 session_id=scenario-t2
+2026-08-01T12:04:37.605464Z [info     ] CONFIRMATION_PROPOSED          generation=3 kind=create session_id=scenario-t2
+2026-08-01T12:04:37.606289Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=1.073 session_id=scenario-t2
+2026-08-01T12:04:49.687304Z [info     ] CONFIRMATION_EVALUATED         correction_signal=False kind=create session_id=scenario-t2 verdict=approved
+2026-08-01T12:04:49.688184Z [info     ] CREATE_EXECUTING               date=2026-08-14 masked_phone=+1********88 party_size=4 session_id=scenario-t2 time=19:30
+2026-08-01T12:04:49.706260Z [info     ] RESERVATION_CREATED            confirmation_code=LUMA-***6 masked_phone=+1********88 session_id=scenario-t2
+2026-08-01T12:04:49.706893Z [info     ] RESERVATION_API_CREATE         elapsed_ms=17.953 session_id=scenario-t2
+2026-08-01T12:04:49.707453Z [info     ] EXECUTION_FINISHED             confirmation_code=LUMA-***6 kind=create session_id=scenario-t2 succeeded=True
+2026-08-01T12:04:49.708446Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***6 session_id=scenario-t2 status=confirmed
+2026-08-01T12:04:49.708942Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=44.652 session_id=scenario-t2
+2026-08-01T12:04:55.433630Z [info     ] SESSION_CLOSED                 session_id=scenario-t2
+[T2] PASS (3/3)
+[T3] Correction and barge-in …
+2026-08-01T12:04:55.613533Z [info     ] SESSION_STARTED                session_id=scenario-t3
+2026-08-01T12:04:55.621826Z [info     ] RESERVATION_API_ADMIN_RESET    elapsed_ms=7.87 session_id=scenario-t3
+2026-08-01T12:05:07.323452Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=14.817 session_id=scenario-t3
+2026-08-01T12:05:07.323937Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=15.58 session_id=scenario-t3
+2026-08-01T12:05:19.605181Z [info     ] CONFIRMATION_PROPOSED          generation=2 kind=create session_id=scenario-t3
+2026-08-01T12:05:19.607234Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=2.724 session_id=scenario-t3
+2026-08-01T12:05:25.447729Z [info     ] CONFIRMATION_INVALIDATED       kind=create reason=scripted_barge_in session_id=scenario-t3
+2026-08-01T12:05:25.448366Z [info     ] TURN_GENERATION_BUMPED         generation=3 reason=scripted_barge_in session_id=scenario-t3
+2026-08-01T12:05:31.335268Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=10.266 session_id=scenario-t3
+2026-08-01T12:05:31.335957Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=11.174 session_id=scenario-t3
+2026-08-01T12:05:37.520564Z [info     ] CONFIRMATION_PROPOSED          generation=4 kind=create session_id=scenario-t3
+2026-08-01T12:05:37.521581Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=1.275 session_id=scenario-t3
+2026-08-01T12:05:49.606080Z [info     ] CONFIRMATION_EVALUATED         correction_signal=False kind=create session_id=scenario-t3 verdict=approved
+2026-08-01T12:05:49.606810Z [info     ] CREATE_EXECUTING               date=2026-08-15 masked_phone=+1********14 party_size=4 session_id=scenario-t3 time=18:30
+2026-08-01T12:05:49.617770Z [info     ] RESERVATION_CREATED            confirmation_code=LUMA-***F masked_phone=+1********14 session_id=scenario-t3
+2026-08-01T12:05:49.618837Z [info     ] RESERVATION_API_CREATE         elapsed_ms=11.237 session_id=scenario-t3
+2026-08-01T12:05:49.619851Z [info     ] EXECUTION_FINISHED             confirmation_code=LUMA-***F kind=create session_id=scenario-t3 succeeded=True
+2026-08-01T12:05:49.621009Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***F session_id=scenario-t3 status=confirmed
+2026-08-01T12:05:49.622171Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=17.775 session_id=scenario-t3
+2026-08-01T12:05:55.855024Z [info     ] SESSION_CLOSED                 session_id=scenario-t3
+[T3] PASS (3/3)
+[T4] Modify existing reservation …
+2026-08-01T12:05:56.007116Z [info     ] SESSION_STARTED                session_id=scenario-t4
+2026-08-01T12:05:56.016034Z [info     ] RESERVATION_API_ADMIN_RESET    elapsed_ms=7.982 session_id=scenario-t4
+2026-08-01T12:06:07.520750Z [info     ] RESERVATION_API_SEARCH         elapsed_ms=20.955 session_id=scenario-t4
+2026-08-01T12:06:07.521524Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***1 session_id=scenario-t4 status=confirmed
+2026-08-01T12:06:07.522179Z [info     ] TOOL_FIND_RESERVATION          elapsed_ms=22.506 session_id=scenario-t4
+2026-08-01T12:06:30.596984Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=11.395 session_id=scenario-t4
+2026-08-01T12:06:30.597962Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=12.55 session_id=scenario-t4
+2026-08-01T12:06:31.653313Z [info     ] CONFIRMATION_PROPOSED          generation=2 kind=modify session_id=scenario-t4
+2026-08-01T12:06:31.654986Z [info     ] TOOL_MODIFY_RESERVATION        elapsed_ms=1.998 session_id=scenario-t4
+2026-08-01T12:06:43.602138Z [info     ] CONFIRMATION_EVALUATED         correction_signal=False kind=modify session_id=scenario-t4 verdict=approved
+2026-08-01T12:06:43.603524Z [info     ] MODIFY_EXECUTING               confirmation_code=LUMA-***1 date=2026-08-14 party_size=4 session_id=scenario-t4 time=19:30
+2026-08-01T12:06:43.626530Z [info     ] RESERVATION_API_UPDATE         elapsed_ms=21.747 session_id=scenario-t4
+2026-08-01T12:06:43.628540Z [info     ] EXECUTION_FINISHED             confirmation_code=LUMA-***1 kind=modify session_id=scenario-t4 succeeded=True
+2026-08-01T12:06:43.630629Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***1 session_id=scenario-t4 status=confirmed
+2026-08-01T12:06:43.632496Z [info     ] TOOL_MODIFY_RESERVATION        elapsed_ms=32.739 session_id=scenario-t4
+2026-08-01T12:06:49.613760Z [info     ] SESSION_CLOSED                 session_id=scenario-t4
+[T4] PASS (3/3)
+[T5] Cancel existing reservation …
+2026-08-01T12:06:49.818720Z [info     ] SESSION_STARTED                session_id=scenario-t5
+2026-08-01T12:06:49.835822Z [info     ] RESERVATION_API_ADMIN_RESET    elapsed_ms=16.566 session_id=scenario-t5
+2026-08-01T12:07:01.633495Z [info     ] RESERVATION_API_SEARCH         elapsed_ms=15.695 session_id=scenario-t5
+2026-08-01T12:07:01.634408Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***1 session_id=scenario-t5 status=confirmed
+2026-08-01T12:07:01.635202Z [info     ] TOOL_FIND_RESERVATION          elapsed_ms=17.475 session_id=scenario-t5
+2026-08-01T12:07:07.553326Z [info     ] CONFIRMATION_PROPOSED          generation=1 kind=cancel session_id=scenario-t5
+2026-08-01T12:07:07.554718Z [info     ] TOOL_CANCEL_RESERVATION        elapsed_ms=1.628 session_id=scenario-t5
+2026-08-01T12:07:19.749940Z [info     ] CONFIRMATION_EVALUATED         correction_signal=False kind=cancel session_id=scenario-t5 verdict=approved
+2026-08-01T12:07:19.750592Z [info     ] CANCEL_EXECUTING               confirmation_code=LUMA-***1 session_id=scenario-t5
+2026-08-01T12:07:19.760363Z [info     ] RESERVATION_API_CANCEL         elapsed_ms=9.293 session_id=scenario-t5
+2026-08-01T12:07:19.760924Z [info     ] EXECUTION_FINISHED             confirmation_code=LUMA-***1 kind=cancel session_id=scenario-t5 succeeded=True
+2026-08-01T12:07:19.761486Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***1 session_id=scenario-t5 status=cancelled
+2026-08-01T12:07:19.762064Z [info     ] TOOL_CANCEL_RESERVATION        elapsed_ms=14.412 session_id=scenario-t5
+2026-08-01T12:07:26.140696Z [info     ] SESSION_CLOSED                 session_id=scenario-t5
+[T5] PASS (3/3)
+[T6] Temporary API failure …
+2026-08-01T12:07:26.293399Z [info     ] SESSION_STARTED                session_id=scenario-t6
+2026-08-01T12:07:26.301633Z [info     ] RESERVATION_API_ADMIN_RESET    elapsed_ms=7.789 session_id=scenario-t6
+2026-08-01T12:07:38.168967Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=541.646 session_id=scenario-t6
+2026-08-01T12:07:38.170089Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=550.022 session_id=scenario-t6
+2026-08-01T12:07:55.749893Z [info     ] HANDOFF_SUBMITTING             api_errors=0 masked_phone=None operations=0 reason='caller instructing to hand off if reservation temporarily unavailable or fails' session_id=scenario-t6 summary_chars=278 unreconciled_writes=0
+2026-08-01T12:07:55.769655Z [info     ] RESERVATION_API_HANDOFF        elapsed_ms=18.221 session_id=scenario-t6
+2026-08-01T12:07:55.770612Z [info     ] TOOL_REQUEST_HANDOFF           elapsed_ms=20.919 session_id=scenario-t6
+2026-08-01T12:08:01.800884Z [info     ] SESSION_CLOSED                 session_id=scenario-t6
+[T6] PASS (3/3)
+[T7] Duplicate protection …
+2026-08-01T12:08:01.938102Z [info     ] SESSION_STARTED                session_id=scenario-t7
+2026-08-01T12:08:01.946310Z [info     ] RESERVATION_API_ADMIN_RESET    elapsed_ms=7.799 session_id=scenario-t7
+2026-08-01T12:08:14.105782Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=10.075 session_id=scenario-t7
+2026-08-01T12:08:14.106733Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=11.269 session_id=scenario-t7
+2026-08-01T12:08:25.771656Z [info     ] CONFIRMATION_PROPOSED          generation=2 kind=create session_id=scenario-t7
+2026-08-01T12:08:25.772190Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=0.785 session_id=scenario-t7
+2026-08-01T12:08:37.808943Z [info     ] CONFIRMATION_EVALUATED         correction_signal=False kind=create session_id=scenario-t7 verdict=approved
+2026-08-01T12:08:37.810204Z [info     ] CREATE_EXECUTING               date=2026-08-14 masked_phone=+1********66 party_size=2 session_id=scenario-t7 time=20:00
+2026-08-01T12:08:37.829235Z [info     ] RESERVATION_CREATED            confirmation_code=LUMA-***C masked_phone=+1********66 session_id=scenario-t7
+2026-08-01T12:08:37.831120Z [info     ] RESERVATION_API_CREATE         elapsed_ms=19.486 session_id=scenario-t7
+2026-08-01T12:08:37.832236Z [info     ] EXECUTION_FINISHED             confirmation_code=LUMA-***C kind=create session_id=scenario-t7 succeeded=True
+2026-08-01T12:08:37.833419Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***C session_id=scenario-t7 status=confirmed
+2026-08-01T12:08:37.834391Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=28.886 session_id=scenario-t7
+2026-08-01T12:08:49.732433Z [info     ] HANDOFF_SUBMITTING             api_errors=0 masked_phone=+1********66 operations=1 reason='caller requested idempotency key repeat' session_id=scenario-t7 summary_chars=487 unreconciled_writes=0
+2026-08-01T12:08:49.755178Z [info     ] RESERVATION_API_HANDOFF        elapsed_ms=20.855 session_id=scenario-t7
+2026-08-01T12:08:49.756964Z [info     ] TOOL_REQUEST_HANDOFF           elapsed_ms=24.798 session_id=scenario-t7
+2026-08-01T12:08:56.061040Z [info     ] SESSION_CLOSED                 session_id=scenario-t7
+[T7] PASS (2/2)
+
+report: logs\interim-run.md

@@ -33,9 +33,18 @@ from typing import Any
 import structlog
 from pydantic import BaseModel, ValidationError
 
-from voice_agent.conversation.confirmation import ConfirmationOutcome, PendingKind
+from voice_agent.conversation.confirmation import (
+    ConfirmationOutcome,
+    PendingKind,
+    has_question_signal,
+)
 from voice_agent.conversation.handoff import build_handoff_request, handoff_log_fields
-from voice_agent.conversation.state import ExecutedOperation, ExecutionAdmission, SessionState
+from voice_agent.conversation.state import (
+    MAX_FULL_READBACKS,
+    ExecutedOperation,
+    ExecutionAdmission,
+    SessionState,
+)
 from voice_agent.conversation.tool_specs import (
     TOOL_DEFINITIONS,
     CancelReservationArgs,
@@ -347,10 +356,64 @@ async def _await_duplicate(
     )
 
 
+def _caller_asked_question(session: SessionState, outcome: ConfirmationOutcome) -> bool:
+    """Whether an UNCLEAR verdict came from a question rather than from a non-answer.
+
+    Read from the same utterance the confirmation machine judged, so the two
+    cannot disagree about what the caller said.
+    """
+    return outcome is ConfirmationOutcome.UNCLEAR and has_question_signal(
+        session.last_utterance or ""
+    )
+
+
+#: Per-operation wording for :func:`_confirmation_result`: what did not happen,
+#: and the one short closed question to fall back on. Both are hints for the LLM
+#: — the *decision* to ask a closed question rather than re-read is made here, in
+#: code, and the prompt's confirmation protocol carries it out.
+_OPERATION_WORDING: dict[PendingKind, tuple[str, str]] = {
+    PendingKind.CREATE: ("the booking", "Shall I book it — yes or no?"),
+    PendingKind.MODIFY: ("the change", "Shall I make that change — yes or no?"),
+    PendingKind.CANCEL: ("the cancellation", "Shall I cancel it — yes or no?"),
+}
+
+
 def _confirmation_result(
-    outcome: ConfirmationOutcome, readback: dict[str, Any], what: str
+    outcome: ConfirmationOutcome,
+    readback: dict[str, Any],
+    kind: PendingKind,
+    repeats: int = 1,
+    *,
+    caller_asked_question: bool = False,
 ) -> ToolResult:
-    """Turn a non-APPROVED confirmation outcome into the right conversational move."""
+    """Turn a non-APPROVED confirmation outcome into the right conversational move.
+
+    Two separate routes end at the same short closed question, for two different
+    reasons, and collapsing them would lose one of the fixes:
+
+    * **UNCLEAR** — the caller answered and it was not a yes. Re-reading the
+      whole thing at someone who has just replied to it is what made the live
+      2026-08-02 caller feel the agent asked twice, so this asks the closed
+      question *immediately*, on the first unclear answer.
+    * **PROPOSED past** :data:`~voice_agent.conversation.state.MAX_FULL_READBACKS`
+      — the anti-livelock valve. ``repeats`` is
+      :attr:`~voice_agent.conversation.state.SessionState.readback_repeats`: how
+      many times these same details have gone back to the LLM without the
+      operation running. A readback that has already not worked twice is not
+      going to work by being read a third time.
+
+    ``caller_asked_question`` splits the first of those in two. "Not a yes"
+    covers both "no notes" and "is that the window table?", and answering the
+    second with nothing but "Shall I book it — yes or no?" is how the agent ends
+    up talking over a caller who asked something perfectly fair. The instruction
+    then leads with answering them; the closed question still follows, so the
+    confirmation protocol is unchanged and nothing may execute without a yes.
+
+    The full readback survives where it is still informative: the first proposal
+    of an operation, and every proposal of a *changed* one (a new fingerprint
+    resets the count, so a corrected booking is read out in full).
+    """
+    what, closed_question = _OPERATION_WORDING[kind]
     if outcome is ConfirmationOutcome.REJECTED:
         return ToolResult(
             ToolStatus.OK,
@@ -367,12 +430,49 @@ def _confirmation_result(
             "Do not make them repeat something they just told you.",
             {"executed": False, "readback": readback},
         )
+    if outcome is ConfirmationOutcome.UNCLEAR and caller_asked_question:
+        return ToolResult(
+            ToolStatus.NEEDS_CONFIRMATION,
+            "The caller asked a question instead of answering. Answer it first, in one "
+            "short sentence and only from what the tools have told you — say you do not "
+            "know rather than guessing. Then ask one short closed question and stop and "
+            f'listen — for example "{closed_question}". Do NOT read the details again. '
+            "Nothing has been booked or changed yet.",
+            {
+                "readback": readback,
+                "unclear": True,
+                "caller_asked_question": True,
+                "answer_question_first": True,
+                "ask_closed_question": True,
+                "closed_question": closed_question,
+            },
+        )
     if outcome is ConfirmationOutcome.UNCLEAR:
         return ToolResult(
             ToolStatus.NEEDS_CONFIRMATION,
-            "That was not a clear yes. Read the details back once more and ask for a "
-            "plain confirmation.",
-            {"readback": readback, "unclear": True},
+            "That was not a clear yes, and the caller has already heard the details. Do "
+            "NOT read them again. Ask one short closed question and then stop and listen "
+            f'— for example "{closed_question}". Nothing has been booked or changed yet.',
+            {
+                "readback": readback,
+                "unclear": True,
+                "ask_closed_question": True,
+                "closed_question": closed_question,
+            },
+        )
+    if repeats > MAX_FULL_READBACKS:
+        return ToolResult(
+            ToolStatus.NEEDS_CONFIRMATION,
+            f"You have already read these details out {repeats - 1} times and {what} still "
+            "has not happened. Do NOT read them again. Ask one short closed question and "
+            f'then stop and listen — for example "{closed_question}". Nothing '
+            "has been booked or changed yet.",
+            {
+                "readback": readback,
+                "ask_closed_question": True,
+                "closed_question": closed_question,
+                "readbacks": repeats,
+            },
         )
     return ToolResult(
         ToolStatus.NEEDS_CONFIRMATION,
@@ -592,12 +692,17 @@ async def handle_create_reservation(
 
     notes = args.notes or None
     fingerprint = ("create", args.name, phone, date, time, str(args.party_size), notes or "")
+    # Decision-critical first. The readback is handed to the LLM as the sentence
+    # it has to say, and the caller may answer as soon as it starts speaking —
+    # so the three fields delivery is judged on have to be the ones at the front
+    # (Gemini's refinement of the 2026-08-02 fix; the prompt says the same thing
+    # in words, and `conversation/readback.py` is what enforces it).
     readback = {
-        "name": args.name,
-        "phone": phone,
         "date": date,
         "time": time,
         "party_size": args.party_size,
+        "name": args.name,
+        "phone": phone,
         "notes": notes,
     }
 
@@ -637,7 +742,13 @@ async def handle_create_reservation(
     if wait_event is not None:
         return await _await_duplicate(session, wait_event, fingerprint)
     if outcome is not ConfirmationOutcome.APPROVED:
-        return _confirmation_result(outcome, readback, "the booking")
+        return _confirmation_result(
+            outcome,
+            readback,
+            PendingKind.CREATE,
+            session.readback_repeats,
+            caller_asked_question=_caller_asked_question(session, outcome),
+        )
 
     # --- execution phase: lock released, in-flight slot held ------------------
     payload = ReservationCreateRequest(
@@ -1012,12 +1123,15 @@ async def handle_modify_reservation(
         str(target_party),
         target_notes or "",
     )
+    # Same ordering rule as create: the new values first, then which booking they
+    # belong to. ``previously`` is what tells the delivery check *which* of them
+    # this operation actually moves — see `readback.changed_fields`.
     readback = {
-        "confirmation_code": snapshot.confirmation_code,
         "date": target_date,
         "time": target_time,
         "party_size": target_party,
         "notes": target_notes,
+        "confirmation_code": snapshot.confirmation_code,
         "previously": {
             "date": snapshot.date,
             "time": snapshot.time,
@@ -1048,7 +1162,13 @@ async def handle_modify_reservation(
     if wait_event is not None:
         return await _await_duplicate(session, wait_event, fingerprint)
     if outcome is not ConfirmationOutcome.APPROVED:
-        return _confirmation_result(outcome, readback, "the change")
+        return _confirmation_result(
+            outcome,
+            readback,
+            PendingKind.MODIFY,
+            session.readback_repeats,
+            caller_asked_question=_caller_asked_question(session, outcome),
+        )
 
     update = ReservationUpdateRequest(
         date=target_date,
@@ -1238,10 +1358,10 @@ async def handle_cancel_reservation(
     reservation_id = session.selected_reservation_id
     fingerprint = ("cancel", reservation_id)
     readback = {
-        "confirmation_code": snapshot.confirmation_code,
         "date": snapshot.date,
         "time": snapshot.time,
         "party_size": snapshot.party_size,
+        "confirmation_code": snapshot.confirmation_code,
     }
 
     wait_event: asyncio.Event | None = None
@@ -1267,7 +1387,13 @@ async def handle_cancel_reservation(
     if wait_event is not None:
         return await _await_duplicate(session, wait_event, fingerprint)
     if outcome is not ConfirmationOutcome.APPROVED:
-        return _confirmation_result(outcome, readback, "the cancellation")
+        return _confirmation_result(
+            outcome,
+            readback,
+            PendingKind.CANCEL,
+            session.readback_repeats,
+            caller_asked_question=_caller_asked_question(session, outcome),
+        )
 
     logger.info(
         "CANCEL_EXECUTING",

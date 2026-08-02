@@ -20,8 +20,11 @@ import asyncio
 import functools
 import inspect
 import logging
+import sys
+import threading
 import time
 from collections.abc import Callable, Iterable
+from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 
 import structlog
@@ -32,8 +35,97 @@ P = ParamSpec("P")
 R = TypeVar("R")
 
 
+class _TeeStream:
+    """Write to the console and to a log file at once, flushing every record.
+
+    The app owns its log file rather than relying on shell redirection: piping a
+    Python process through PowerShell's ``Tee-Object`` block-buffers the stream
+    and repeatedly lost whole calls' worth of diagnostics. Flushing per record
+    costs nothing at conversation rates and means a killed process still leaves a
+    complete log.
+    """
+
+    def __init__(self, console: Any, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._console = console
+        self._file = path.open("a", encoding="utf-8")
+        # Loguru sinks fire from whichever thread logged, and aiortc and the
+        # provider SDKs log off the event loop — so two records can interleave
+        # mid-line without this.
+        self._lock = threading.RLock()
+
+    def write(self, data: str) -> int:
+        with self._lock:
+            self._console.write(data)
+            self._file.write(data)
+            self._file.flush()
+        return len(data)
+
+    def flush(self) -> None:
+        with self._lock:
+            self._console.flush()
+            self._file.flush()
+
+
+#: loguru has two levels structlog does not; both have an obvious home.
+_LOGURU_LEVEL_ALIASES = {"trace": "debug", "success": "info"}
+
+
+def _route_loguru_through_structlog(level: str) -> None:
+    """Make Pipecat's loguru records structlog records, so there is one log.
+
+    Pipecat logs through loguru. Left alone it writes its own format to stderr
+    and nothing to our file, so provider failures — a refused LLM request, a
+    websocket drop — reached the terminal but never ``logs/agent.log``: a caller
+    reporting "it stopped answering" left no on-disk trace of why.
+
+    Replacing loguru's sink rather than adding one means Pipecat's records get
+    everything ours get: the same renderer on screen and in the file, one
+    ``LOG_LEVEL``, JSON when deployed — and the bound contextvars, so a provider
+    error carries the ``session_id`` of the call it broke.
+    """
+    try:
+        from loguru import logger as loguru_logger
+    except ImportError:  # pipecat absent (unit-test envs); nothing to route
+        return
+
+    def sink(message: Any) -> None:
+        from voice_agent.restaurant import mask_pii_in_text
+
+        record = message.record
+        name = record["level"].name.lower()
+        logger = structlog.get_logger(record["name"])
+        # A custom or unknown loguru level would make getattr raise *inside a
+        # sink*, where the failure is invisible; fall back by severity number.
+        emit = getattr(logger, _LOGURU_LEVEL_ALIASES.get(name, name), None)
+        if emit is None:
+            emit = logger.error if record["level"].no >= 40 else logger.info
+        # Carry the traceback across: a provider failure without its exception
+        # is the one record worth having and the least useful to receive bare.
+        # ``format_exc_info`` renders this; ``diagnose=False`` still keeps locals
+        # (and therefore keys and caller data) out of it.
+        exception = record["exception"]
+        exc_info = (exception.type, exception.value, exception.traceback) if exception else None
+        # Pipecat's own messages are third-party text we do not control, and at
+        # DEBUG they carry prompts and transcripts. Mask before rendering so
+        # routing pipecat in does not become a new way to leak caller data.
+        emit(mask_pii_in_text(record["message"]), logger="pipecat", exc_info=exc_info)
+
+    loguru_logger.remove()  # drop loguru's own stderr sink: structlog owns output now
+    loguru_logger.add(sink, level=level, backtrace=False, diagnose=False)
+
+
+#: Guards against a second call opening another file handle and stacking a
+#: second loguru sink, which would duplicate every pipecat line. Tests and the
+#: app's lifespan both call ``configure_logging``, so this is not theoretical.
+_configured = False
+
+
 def configure_logging() -> None:
     """Configure structlog once at process start. Idempotent."""
+    global _configured
+    if _configured:
+        return
     shared_processors: list[Any] = [
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,
@@ -47,12 +139,18 @@ def configure_logging() -> None:
         else structlog.dev.ConsoleRenderer()
     )
     level = getattr(logging, settings.log_level.upper(), logging.INFO)
+    factory: Any = structlog.PrintLoggerFactory()
+    if settings.log_file:
+        factory = structlog.PrintLoggerFactory(file=_TeeStream(sys.stdout, Path(settings.log_file)))
     structlog.configure(
         processors=[*shared_processors, renderer],
         wrapper_class=structlog.make_filtering_bound_logger(level),
-        logger_factory=structlog.PrintLoggerFactory(),
+        logger_factory=factory,
         cache_logger_on_first_use=True,
     )
+    # After structlog is configured, never before: the sink emits through it.
+    _route_loguru_through_structlog(settings.log_level.upper())
+    _configured = True
 
 
 def bind_session(session_id: str) -> None:

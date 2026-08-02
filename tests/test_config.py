@@ -51,6 +51,15 @@ def test_each_provider_has_its_own_model_field() -> None:
     assert loaded.tts_voice != loaded.sarvam_tts_voice
 
 
+def test_the_connect_time_warm_up_is_on_by_default_and_can_be_turned_off() -> None:
+    # Default on: the warm-up is what keeps the caller's first real turn off the
+    # cold path now that the greeting no longer pays that cost. Off is for a key
+    # whose per-day request cap is the binding constraint, so the switch has to
+    # exist and has to be a plain boolean env var.
+    assert Settings().llm_warm_start is True
+    assert Settings(llm_warm_start=False).llm_warm_start is False
+
+
 def test_the_singleton_is_the_configuration_the_agent_actually_runs() -> None:
     # conftest sets the test environment before voice_agent is imported; if that
     # ordering ever broke, every provider test would be exercising defaults.

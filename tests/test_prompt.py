@@ -89,12 +89,70 @@ def test_the_confirmation_protocol_explains_the_post_barge_in_cycle() -> None:
     # didn't go through") or, worse, as a success — the readback loop is
     # invisible to it otherwise, because from its side the same tool just
     # returned a readback again.
+    #
+    # Since the 2026-08-02 livelock fix an overlapping answer is no longer
+    # automatically a cancelled readback (only one that arrived before the
+    # details did), so the protocol says "call the tool again and let the result
+    # tell you" rather than "that readback is gone".
     prompt = build_system_prompt(today=REFERENCE)
     protocol = prompt.partition("CONFIRMATION PROTOCOL")[2].partition("BOOKING FLOW")[0]
 
-    assert "talks over you" in protocol
+    assert "answer before you have finished speaking" in protocol
     assert "cancelled" in protocol
     assert "more than once" in protocol
+
+
+def test_the_readback_turn_leads_with_the_details_and_can_fall_back_to_a_closed_question() -> None:
+    # Both halves of the 2026-08-02 livelock fix need prompt-side support: the
+    # readback is marked delivered per spoken segment, so a chatty preamble
+    # sentence must not be what the caller hears first; and the anti-livelock
+    # valve's tool result is only useful if the model knows to obey it.
+    prompt = build_system_prompt(today=REFERENCE)
+    protocol = prompt.partition("CONFIRMATION PROTOCOL")[2].partition("BOOKING FLOW")[0]
+
+    assert "Start that turn with the details themselves" in protocol
+    assert "yes or no?" in protocol
+    assert "Do not re-read the details." in protocol
+
+
+def test_the_readback_says_the_decision_critical_fields_first() -> None:
+    # Item 2 of the 2026-08-02 delivery fix (Gemini): delivery now requires the
+    # date, the time *and* the party size, so those three have to be at the front
+    # of the sentence — otherwise a caller answering over the tail is answering
+    # before the bar is cleared and buys themselves a whole extra readback. The
+    # tool orders the readback dict the same way; this is the half the model reads.
+    protocol = build_system_prompt(today=REFERENCE).partition("CONFIRMATION PROTOCOL")[2]
+    protocol = protocol.partition("BOOKING FLOW")[0]
+
+    assert "Start that turn with the details themselves" in protocol
+    assert "date, the time and the party size first" in protocol
+    said_first = protocol.partition("date, the time and the party size first")[2]
+    assert "before the name, the phone number or the confirmation code" in said_first
+
+
+def test_the_agent_says_what_it_can_change_before_offering_a_transfer() -> None:
+    # Item 3: a name or phone change correctly ends in a handoff, but the caller
+    # heard only "I'll transfer you" and never learned what the agent could have
+    # done. Both reviewers: capability-based wording, no promise of success, no
+    # mention of why — a caller does not need to hear about a PATCH endpoint.
+    flow = build_system_prompt(today=REFERENCE).partition("BOOKING FLOW")[2]
+
+    assert "date, time, party size or notes" in flow
+    assert "needs a team member" in flow
+    assert "do not promise that a change will be possible" in flow
+
+
+def test_an_opening_pleasantry_may_be_acknowledged_once() -> None:
+    # The fixed greeting made "do not greet again" absolute, so a caller who
+    # opened with "Hi" got an immediate demand for their details. The carve-out
+    # is one short acknowledgement, at the start of the call, and still no second
+    # greeting and no second offer of help.
+    opening = build_system_prompt(today=REFERENCE).partition("OPENING")[2]
+    opening = opening.partition("RESTAURANT FACTS")[0]
+
+    assert "pleasantry" in opening
+    assert "start of the call only" in opening
+    assert "do NOT greet the caller again" in opening
 
 
 def test_the_prompt_never_promises_the_model_a_confirmed_argument() -> None:

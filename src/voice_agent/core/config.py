@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     # these scenarios is unmeasured, so it is not the default.
     llm_model: str = "gemini-3.5-flash-lite"  # Google/Gemini model
     openai_llm_model: str = "gpt-4.1"  # OpenAILLMService's own 1.6 default
+    # One throwaway 1-token request per call, fired at connect so the caller's
+    # first real turn does not pay connection setup and model routing. Default on;
+    # turn it off on a key whose per-day request cap is the binding constraint
+    # (the free AI Studio tier counts this request like any other). See
+    # voice_agent.pipeline.warm_start.
+    llm_warm_start: bool = True
 
     # --- STT / TTS ---------------------------------------------------------
     # stt_provider/tts_provider pick the active service; the model/voice
@@ -72,6 +78,21 @@ class Settings(BaseSettings):
     # --- Logging -------------------------------------------------------------
     log_level: str = "INFO"
     log_format: str = "console"  # "console" (pretty, local) or "json" (deploy)
+    # Written by the app itself, not by shell redirection — see logging_setup.
+    # Empty disables the file and logs to the console only.
+    log_file: str = "logs/agent.log"
+
+    # --- Voice activity detection & turn taking --------------------------------
+    # Defaults match pipecat 1.6's own, so behaviour is unchanged unless set.
+    # These are the dials for "it cuts me off" vs "it feels sluggish"; tune them
+    # against a real microphone and room, not in the abstract.
+    vad_confidence: float = 0.7  # lower = more eager to hear speech (and noise)
+    vad_start_secs: float = 0.2  # speech this long before the caller counts as talking
+    vad_stop_secs: float = 0.2  # silence this long ends the caller's speech run
+    vad_min_volume: float = 0.6  # below this, audio is not considered speech at all
+    # Silence after a speech run before the turn is handed to the LLM. Too low
+    # interrupts a caller mid-thought; too high adds dead air to every turn.
+    user_speech_timeout_secs: float = 0.6
 
     # --- Timeouts --------------------------------------------------------------
     idle_timeout_secs: float = 8.0

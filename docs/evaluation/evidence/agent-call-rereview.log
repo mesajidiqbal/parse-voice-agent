@@ -1,0 +1,254 @@
+# Evidence file — committed for the final-review fix (CP7b §2)
+#
+# Source: logs/agent-call-rereview.log (untracked; logs/ is gitignored — see the repo root
+# .gitignore). This is the FULL captured log for the one live browser call, not a trimmed
+# excerpt: 231 lines, session_id=0caf172bedae44eea1057cd9044e5e73, 2026-08-02T10:15:28Z ->
+# 10:19:58Z. It contains every line from SESSION_STARTED through the CALL_LATENCY_SUMMARY line
+# cited in docs/EVALUATION_RESULTS.md and docs/FINAL_REPORT.md.
+#
+# What was masked: nothing was redacted by this copy step. The application itself masks phone
+# numbers and confirmation codes at every logging seam before a line is ever written (mask_phone /
+# mask_confirmation_code) — that is why every phone number below reads "+1********99" and every
+# confirmation code reads "LUMA-***<char>" rather than a real value. No caller utterance is ever
+# logged as text anywhere in this codebase, only as chars=<n>. This file was checked for
+# unmasked phone numbers, confirmation codes, API keys and secrets before being committed; none
+# were found (see docs/EVALUATION_RESULTS.md and docs/FINAL_REPORT.md for the pointer to this
+# file, and CP7b's return notes for how it was checked).
+#
+# What was changed from the original file: ANSI color escape codes (used by structlog's console
+# renderer) were stripped so the log reads as plain text here; no other bytes were added, removed
+# or reordered. The traceback lines around 2026-08-02T10:19:14Z include local absolute source
+# paths (E:\parse_ai\parse-voice-agent\...) — left as-is; they are file paths in this repository,
+# not personal data.
+# ---------------------------------------------------------------------------------------------
+2026-08-02T10:15:28.122801Z [info     ] SESSION_STARTED                session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:28.123546Z [info     ] PROVIDER_SELECTED              kind=stt provider=deepgram session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:28.142808Z [info     ] PROVIDER_SELECTED              kind=llm provider=google session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:28.198006Z [info     ] PROVIDER_SELECTED              kind=tts provider=deepgram session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:28.325450Z [info     ] PIPELINE_BUILT                 llm=GoogleLLMService session_id=0caf172bedae44eea1057cd9044e5e73 stt=DeepgramSTTService tts=DeepgramTTSService warm_start=True
+2026-08-02T10:15:28.430578Z [info     ] CLIENT_CONNECTED               session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:29.451500Z [info     ] WARM_START                     elapsed_ms=1019.226 error_type=None session_id=0caf172bedae44eea1057cd9044e5e73 success=True
+2026-08-02T10:15:33.666713Z [info     ] BOT_TRANSCRIPT                 chars=69 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:35.186358Z [info     ] USER_TRANSCRIPT                chars=12 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:38.974147Z [info     ] USER_TRANSCRIPT                chars=52 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:40.346503Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:40.606643Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=266.378 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:40.607289Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=267.157 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:45.228415Z [info     ] BOT_TRANSCRIPT                 chars=65 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:47.353611Z [info     ] USER_TRANSCRIPT                chars=19 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:50.314380Z [info     ] USER_TRANSCRIPT                chars=51 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:52.253237Z [info     ] CONFIRMATION_PROPOSED          generation=4 kind=create readback_repeats=1 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:52.253773Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=0.763 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:52.259654Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:53.177059Z [info     ] READBACK_DELIVERED             generation=4 kind=create session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:53.177403Z [info     ] READBACK_SPOKEN                session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:56.492328Z [info     ] BARGE_IN_OVER_DELIVERED_READBACK generation=5 kind=create session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:56.492943Z [info     ] TURN_GENERATION_BUMPED         generation=5 reason=user_barge_in session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:56.493464Z [info     ] USER_BARGE_IN                  session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:56.500547Z [info     ] BOT_TRANSCRIPT                 chars=81 interrupted=True session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:57.815447Z [info     ] USER_TRANSCRIPT                chars=24 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:15:59.776942Z [info     ] CONFIRMATION_EVALUATED         correction_signal=False kind=create session_id=0caf172bedae44eea1057cd9044e5e73 verdict=approved
+2026-08-02T10:15:59.777311Z [info     ] CREATE_EXECUTING               date=2026-08-14 masked_phone=+1********99 party_size=4 session_id=0caf172bedae44eea1057cd9044e5e73 time=18:00
+2026-08-02T10:15:59.782608Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:00.052348Z [info     ] RESERVATION_CREATED            confirmation_code=LUMA-***F masked_phone=+1********99 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:00.052752Z [info     ] RESERVATION_API_CREATE         elapsed_ms=275.034 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:00.053082Z [info     ] EXECUTION_FINISHED             confirmation_code=LUMA-***F kind=create session_id=0caf172bedae44eea1057cd9044e5e73 succeeded=True
+2026-08-02T10:16:00.053445Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***F session_id=0caf172bedae44eea1057cd9044e5e73 status=confirmed
+2026-08-02T10:16:00.053827Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=282.767 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:05.585522Z [info     ] BOT_TRANSCRIPT                 chars=62 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:09.983760Z [info     ] USER_TRANSCRIPT                chars=5 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:16.536235Z [info     ] USER_TRANSCRIPT                chars=64 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:18.270063Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:18.531817Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=266.406 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:18.532216Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=266.898 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:26.503922Z [info     ] BOT_TRANSCRIPT                 chars=111 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:28.572796Z [info     ] USER_TRANSCRIPT                chars=22 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:33.646993Z [info     ] BOT_TRANSCRIPT                 chars=66 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:36.326940Z [info     ] USER_TRANSCRIPT                chars=20 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:38.073645Z [info     ] CONFIRMATION_PROPOSED          generation=10 kind=create readback_repeats=1 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:38.074501Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=1.063 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:38.080382Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:39.158082Z [info     ] READBACK_DELIVERED             generation=10 kind=create session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:39.158620Z [info     ] READBACK_SPOKEN                session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:46.955307Z [info     ] BOT_TRANSCRIPT                 chars=107 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:48.684710Z [info     ] USER_TRANSCRIPT                chars=5 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:50.227504Z [info     ] CONFIRMATION_EVALUATED         correction_signal=False kind=create session_id=0caf172bedae44eea1057cd9044e5e73 verdict=approved
+2026-08-02T10:16:50.227866Z [info     ] CREATE_EXECUTING               date=2026-08-14 masked_phone=+1********99 party_size=4 session_id=0caf172bedae44eea1057cd9044e5e73 time=19:30
+2026-08-02T10:16:50.234896Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:50.494533Z [info     ] RESERVATION_CREATED            confirmation_code=LUMA-***B masked_phone=+1********99 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:50.495093Z [info     ] RESERVATION_API_CREATE         elapsed_ms=266.808 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:50.497465Z [info     ] EXECUTION_FINISHED             confirmation_code=LUMA-***B kind=create session_id=0caf172bedae44eea1057cd9044e5e73 succeeded=True
+2026-08-02T10:16:50.497916Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***B session_id=0caf172bedae44eea1057cd9044e5e73 status=confirmed
+2026-08-02T10:16:50.498396Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=271.526 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:16:56.767930Z [info     ] BOT_TRANSCRIPT                 chars=60 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:01.106736Z [info     ] USER_TRANSCRIPT                chars=5 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:04.613812Z [info     ] TURN_GENERATION_BUMPED         generation=13 reason=user_barge_in session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:04.614416Z [info     ] USER_BARGE_IN                  session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:04.621714Z [info     ] BOT_TRANSCRIPT                 chars=49 interrupted=True session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:06.991844Z [info     ] USER_TRANSCRIPT                chars=18 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:08.256138Z [info     ] USER_TRANSCRIPT                chars=39 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:10.085388Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:10.351174Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=277.096 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:10.351946Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=278.094 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:11.427538Z [info     ] CONFIRMATION_PROPOSED          generation=15 kind=create readback_repeats=1 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:11.427977Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=0.534 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:11.432220Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:12.435934Z [info     ] READBACK_DELIVERED             generation=15 kind=create session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:12.436494Z [info     ] READBACK_SPOKEN                session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:16.291142Z [info     ] BARGE_IN_OVER_DELIVERED_READBACK generation=16 kind=create session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:16.291632Z [info     ] TURN_GENERATION_BUMPED         generation=16 reason=user_barge_in session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:16.291989Z [info     ] USER_BARGE_IN                  session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:16.296867Z [info     ] BOT_TRANSCRIPT                 chars=105 interrupted=True session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:18.111612Z [info     ] USER_TRANSCRIPT                chars=29 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:19.275740Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:22.257603Z [info     ] USER_TRANSCRIPT                chars=73 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:24.315362Z [info     ] CONFIRMATION_INVALIDATED       kind=create reason=fields_changed:party_size session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:24.316168Z [info     ] CONFIRMATION_PROPOSED          generation=18 kind=create readback_repeats=1 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:24.316744Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=1.532 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:24.325996Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:25.236784Z [info     ] READBACK_DELIVERED             generation=18 kind=create session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:25.237250Z [info     ] READBACK_SPOKEN                session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:27.210088Z [info     ] BARGE_IN_OVER_DELIVERED_READBACK generation=19 kind=create session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:27.210350Z [info     ] TURN_GENERATION_BUMPED         generation=19 reason=user_barge_in session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:27.210572Z [info     ] USER_BARGE_IN                  session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:27.215201Z [info     ] BOT_TRANSCRIPT                 chars=106 interrupted=True session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:27.686463Z [info     ] USER_TRANSCRIPT                chars=4 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:29.164317Z [info     ] CONFIRMATION_EVALUATED         correction_signal=False kind=create session_id=0caf172bedae44eea1057cd9044e5e73 verdict=approved
+2026-08-02T10:17:29.164911Z [info     ] CREATE_EXECUTING               date=2026-08-15 masked_phone=+1********99 party_size=4 session_id=0caf172bedae44eea1057cd9044e5e73 time=18:30
+2026-08-02T10:17:29.172957Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:29.424598Z [info     ] RESERVATION_CREATED            confirmation_code=LUMA-***1 masked_phone=+1********99 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:29.425025Z [info     ] RESERVATION_API_CREATE         elapsed_ms=259.488 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:29.425417Z [info     ] EXECUTION_FINISHED             confirmation_code=LUMA-***1 kind=create session_id=0caf172bedae44eea1057cd9044e5e73 succeeded=True
+2026-08-02T10:17:29.425740Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***1 session_id=0caf172bedae44eea1057cd9044e5e73 status=confirmed
+2026-08-02T10:17:29.426085Z [info     ] TOOL_CREATE_RESERVATION        elapsed_ms=262.592 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:29.973959Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:31.535927Z [info     ] USER_TRANSCRIPT                chars=19 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:33.189448Z [info     ] RESERVATION_API_SEARCH         elapsed_ms=7.532 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:33.190184Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***1 session_id=0caf172bedae44eea1057cd9044e5e73 status=confirmed
+2026-08-02T10:17:33.190487Z [info     ] TOOL_FIND_RESERVATION          elapsed_ms=8.619 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:33.191212Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:34.182910Z [info     ] TOOL_MODIFY_RESERVATION        elapsed_ms=0.067 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:34.188960Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:38.573331Z [info     ] BOT_TRANSCRIPT                 chars=62 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:42.830095Z [info     ] USER_TRANSCRIPT                chars=59 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:44.303048Z [info     ] TOOL_MODIFY_RESERVATION        elapsed_ms=0.236 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:44.324973Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:45.483745Z [info     ] TOOL_MODIFY_RESERVATION        elapsed_ms=0.072 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:45.489126Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:46.859469Z [info     ] HANDOFF_SUBMITTING             api_errors=0 masked_phone=+1********99 operations=3 reason='changing reservation name and phone number' session_id=0caf172bedae44eea1057cd9044e5e73 summary_chars=599 unreconciled_writes=0
+2026-08-02T10:17:46.864706Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:47.127981Z [info     ] RESERVATION_API_HANDOFF        elapsed_ms=268.018 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:47.128456Z [info     ] TOOL_REQUEST_HANDOFF           elapsed_ms=269.191 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:55.828654Z [info     ] BOT_TRANSCRIPT                 chars=133 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:17:59.449353Z [info     ] USER_TRANSCRIPT                chars=16 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:07.755162Z [info     ] BOT_TRANSCRIPT                 chars=132 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:12.352201Z [info     ] USER_TRANSCRIPT                chars=52 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:13.960240Z [info     ] HANDOFF_SUBMITTING             api_errors=0 masked_phone=+1********99 operations=4 reason='customer feedback on confirmation flow' session_id=0caf172bedae44eea1057cd9044e5e73 summary_chars=595 unreconciled_writes=0
+2026-08-02T10:18:13.966708Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:14.230649Z [info     ] RESERVATION_API_HANDOFF        elapsed_ms=269.836 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:14.231014Z [info     ] TOOL_REQUEST_HANDOFF           elapsed_ms=270.925 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:21.247677Z [info     ] BOT_TRANSCRIPT                 chars=98 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:24.787566Z [info     ] USER_TRANSCRIPT                chars=5 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:25.837090Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:27.191398Z [info     ] USER_TRANSCRIPT                chars=5 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:27.653086Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:29.709198Z [info     ] USER_TRANSCRIPT                chars=28 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:31.284325Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:31.544964Z [info     ] RESERVATION_API_SEARCH         elapsed_ms=264.845 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:31.545505Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***1 session_id=0caf172bedae44eea1057cd9044e5e73 status=confirmed
+2026-08-02T10:18:31.546116Z [info     ] TOOL_FIND_RESERVATION          elapsed_ms=266.028 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:32.058433Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:33.397241Z [info     ] USER_TRANSCRIPT                chars=19 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:34.470911Z [info     ] USER_TRANSCRIPT                chars=7 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:35.555875Z [info     ] USER_TRANSCRIPT                chars=17 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:37.537735Z [info     ] CONFIRMATION_PROPOSED          generation=30 kind=cancel readback_repeats=1 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:37.538108Z [info     ] TOOL_CANCEL_RESERVATION        elapsed_ms=0.418 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:37.540530Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:38.642210Z [info     ] READBACK_DELIVERED             generation=30 kind=cancel session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:38.642821Z [info     ] READBACK_SPOKEN                session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:45.034255Z [info     ] BOT_TRANSCRIPT                 chars=84 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:48.728663Z [info     ] USER_TRANSCRIPT                chars=16 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:50.068741Z [info     ] CONFIRMATION_EVALUATED         correction_signal=True kind=cancel session_id=0caf172bedae44eea1057cd9044e5e73 verdict=correction
+2026-08-02T10:18:50.069142Z [info     ] CONFIRMATION_INVALIDATED       kind=cancel reason=correction_in_utterance session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:50.069502Z [info     ] TOOL_CANCEL_RESERVATION        elapsed_ms=1.092 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:50.074883Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:51.073700Z [info     ] CONFIRMATION_PROPOSED          generation=31 kind=cancel readback_repeats=2 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:51.074453Z [info     ] TOOL_CANCEL_RESERVATION        elapsed_ms=0.807 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:51.082744Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:52.187111Z [info     ] READBACK_DELIVERED             generation=31 kind=cancel session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:52.187675Z [info     ] READBACK_SPOKEN                session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:55.170721Z [info     ] BARGE_IN_OVER_DELIVERED_READBACK generation=32 kind=cancel session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:55.171148Z [info     ] TURN_GENERATION_BUMPED         generation=32 reason=user_barge_in session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:55.171634Z [info     ] USER_BARGE_IN                  session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:55.176603Z [info     ] BOT_TRANSCRIPT                 chars=80 interrupted=True session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:55.956704Z [info     ] USER_TRANSCRIPT                chars=4 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:57.400717Z [info     ] CONFIRMATION_EVALUATED         correction_signal=False kind=cancel session_id=0caf172bedae44eea1057cd9044e5e73 verdict=approved
+2026-08-02T10:18:57.401254Z [info     ] CANCEL_EXECUTING               confirmation_code=LUMA-***1 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:57.409186Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:57.670598Z [info     ] RESERVATION_API_CANCEL         elapsed_ms=268.829 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:18:57.670995Z [info     ] EXECUTION_FINISHED             confirmation_code=LUMA-***1 kind=cancel session_id=0caf172bedae44eea1057cd9044e5e73 succeeded=True
+2026-08-02T10:18:57.671326Z [info     ] RESERVATION_SELECTED           confirmation_code=LUMA-***1 session_id=0caf172bedae44eea1057cd9044e5e73 status=cancelled
+2026-08-02T10:18:57.671629Z [info     ] TOOL_CANCEL_RESERVATION        elapsed_ms=271.814 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:01.206146Z [info     ] BOT_TRANSCRIPT                 chars=36 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:03.447170Z [info     ] USER_TRANSCRIPT                chars=5 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:05.468985Z [info     ] USER_TRANSCRIPT                chars=5 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:06.508146Z [info     ] USER_TRANSCRIPT                chars=9 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:07.216869Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:12.750340Z [info     ] USER_TRANSCRIPT                chars=44 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:14.569290Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:14.840665Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=284.176 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:14.841960Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=285.198 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:14.848418Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=291.178 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:14.849092Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=291.616 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:14.849729Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=292.022 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:14.851597Z [error    ] RESERVATION_API_AVAILABILITY   elapsed_ms=295.613 params={'date': "'2026-08-16'", 'time': "'17:00'", 'party_size': '4'} session_id=0caf172bedae44eea1057cd9044e5e73
+Traceback (most recent call last):
+  File "E:\parse_ai\parse-voice-agent\src\voice_agent\core\logging_setup.py", line 135, in async_wrapper
+    result = await func(*args, **kwargs)  # type: ignore[misc]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\parse_ai\parse-voice-agent\src\voice_agent\reservations\client.py", line 170, in check_availability
+    raise SlotInvalidError(date, time)
+voice_agent.reservations.schemas.SlotInvalidError: INVALID_SLOT for 2026-08-16 17:00
+2026-08-02T10:19:14.853803Z [error    ] RESERVATION_API_AVAILABILITY   elapsed_ms=295.836 params={'date': "'2026-08-16'", 'time': "'20:30'", 'party_size': '4'} session_id=0caf172bedae44eea1057cd9044e5e73
+Traceback (most recent call last):
+  File "E:\parse_ai\parse-voice-agent\src\voice_agent\core\logging_setup.py", line 135, in async_wrapper
+    result = await func(*args, **kwargs)  # type: ignore[misc]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\parse_ai\parse-voice-agent\src\voice_agent\reservations\client.py", line 170, in check_availability
+    raise SlotInvalidError(date, time)
+voice_agent.reservations.schemas.SlotInvalidError: INVALID_SLOT for 2026-08-16 20:30
+2026-08-02T10:19:14.855652Z [error    ] RESERVATION_API_AVAILABILITY   elapsed_ms=297.176 params={'date': "'2026-08-16'", 'time': "'21:30'", 'party_size': '4'} session_id=0caf172bedae44eea1057cd9044e5e73
+Traceback (most recent call last):
+  File "E:\parse_ai\parse-voice-agent\src\voice_agent\core\logging_setup.py", line 135, in async_wrapper
+    result = await func(*args, **kwargs)  # type: ignore[misc]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\parse_ai\parse-voice-agent\src\voice_agent\reservations\client.py", line 170, in check_availability
+    raise SlotInvalidError(date, time)
+voice_agent.reservations.schemas.SlotInvalidError: INVALID_SLOT for 2026-08-16 21:30
+2026-08-02T10:19:14.857419Z [error    ] RESERVATION_API_AVAILABILITY   elapsed_ms=299.21 params={'date': "'2026-08-16'", 'time': "'21:00'", 'party_size': '4'} session_id=0caf172bedae44eea1057cd9044e5e73
+Traceback (most recent call last):
+  File "E:\parse_ai\parse-voice-agent\src\voice_agent\core\logging_setup.py", line 135, in async_wrapper
+    result = await func(*args, **kwargs)  # type: ignore[misc]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\parse_ai\parse-voice-agent\src\voice_agent\reservations\client.py", line 170, in check_availability
+    raise SlotInvalidError(date, time)
+voice_agent.reservations.schemas.SlotInvalidError: INVALID_SLOT for 2026-08-16 21:00
+2026-08-02T10:19:15.350820Z [info     ] RESERVATION_API_AVAILABILITY   elapsed_ms=793.817 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:15.351751Z [info     ] DAY_PROBE_COMPLETED            answered=6 date=2026-08-16 open_slots=6 probed=10 session_id=0caf172bedae44eea1057cd9044e5e73 temporary_failures=0
+2026-08-02T10:19:15.352119Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=796.833 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:26.409962Z [info     ] BOT_TRANSCRIPT                 chars=105 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:31.474468Z [info     ] USER_TRANSCRIPT                chars=57 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:33.112344Z [info     ] TOOL_CHECK_AVAILABILITY        elapsed_ms=0.061 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:33.116211Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:41.123313Z [info     ] BOT_TRANSCRIPT                 chars=124 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:42.849492Z [info     ] USER_TRANSCRIPT                chars=20 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:44.297159Z [info     ] HANDOFF_SUBMITTING             api_errors=0 masked_phone=+1********99 operations=6 reason='party of 12' session_id=0caf172bedae44eea1057cd9044e5e73 summary_chars=596 unreconciled_writes=0
+2026-08-02T10:19:44.305104Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:44.575096Z [info     ] RESERVATION_API_HANDOFF        elapsed_ms=277.43 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:44.575636Z [info     ] TOOL_REQUEST_HANDOFF           elapsed_ms=278.595 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:51.725573Z [info     ] BOT_TRANSCRIPT                 chars=101 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:54.424802Z [info     ] USER_TRANSCRIPT                chars=4 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:55.785279Z [info     ] BOT_TRANSCRIPT                 chars=0 interrupted=False session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:55.786783Z [info     ] CALL_END_REQUESTED             session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:58.306879Z [info     ] SESSION_CLOSED                 session_id=0caf172bedae44eea1057cd9044e5e73
+2026-08-02T10:19:58.307305Z [info     ] CALL_LATENCY_SUMMARY           session_id=0caf172bedae44eea1057cd9044e5e73 stages={'stt': {'count': 33, 'p50_ms': 491.6, 'p95_ms': 525.4}, 'llm': {'count': 51, 'p50_ms': 1023.9, 'p95_ms': 1614.8}, 'tts': {'count': 21, 'p50_ms': 309.2, 'p95_ms': 316.2}, 'end_to_end_observer_time': {'count': 20, 'p50_ms': 3623.6, 'p95_ms': 4930.1}}

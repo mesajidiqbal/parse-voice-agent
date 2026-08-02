@@ -125,6 +125,24 @@ async def test_t1_create_happy_path(
     assert await _count_reservations(api_client, CALLER_PHONE) == 1
 
 
+async def test_the_create_readback_leads_with_the_decision_critical_fields(
+    session: SessionState, api_client: ReservationApiClient
+) -> None:
+    """The readback the LLM is handed is the sentence it says, so its order matters.
+
+    Delivery is judged on the date, the time and the party size, and a caller may
+    answer as soon as the agent starts speaking — so those three go first and the
+    name and the number follow. Putting the name and the number first is what the
+    2026-08-02 caller cut into.
+    """
+    proposal = await handle_create_reservation(session, api_client, _create_args())
+
+    keys = list(proposal.payload["readback"])
+    assert keys[:3] == ["date", "time", "party_size"]
+    assert keys.index("name") > keys.index("party_size")
+    assert keys.index("phone") > keys.index("party_size")
+
+
 async def test_create_is_not_executed_without_an_approval(
     session: SessionState, api_client: ReservationApiClient
 ) -> None:
@@ -402,6 +420,68 @@ async def test_t5_find_then_cancel_after_confirmation(
     assert cancelled.payload["reservation"]["status"] == "cancelled"
     persisted = await api_client.search(confirmation_code=EXISTING_CODE)
     assert persisted.results[0].status == "cancelled"
+
+
+@pytest.mark.parametrize("approval", ["cancel it", "cancel that", "go ahead and cancel it"])
+async def test_a_cancel_is_approved_by_the_words_that_name_it(
+    session: SessionState, api_client: ReservationApiClient, approval: str
+) -> None:
+    """The 2026-08-02 trap, end to end.
+
+    Asked "shall I cancel it?", callers answer with the cancel verb. Those are
+    the same words that refuse a *booking*, and reading them that way made the
+    agent ask a caller who had already said yes to say it again.
+    """
+    await handle_find_reservation(session, api_client, {"phone": "(310) 555-0147"})
+    assert (
+        await handle_cancel_reservation(session, api_client, {})
+    ).status is ToolStatus.NEEDS_CONFIRMATION
+
+    session.register_user_utterance(approval)
+    cancelled = await handle_cancel_reservation(session, api_client, {})
+
+    assert cancelled.status is ToolStatus.OK
+    persisted = await api_client.search(confirmation_code=EXISTING_CODE)
+    assert persisted.results[0].status == "cancelled"
+
+
+@pytest.mark.parametrize("refusal", ["no", "no, don't cancel it", "never mind", "forget it"])
+async def test_a_cancel_is_still_refused_by_a_plain_no(
+    session: SessionState, api_client: ReservationApiClient, refusal: str
+) -> None:
+    """The other direction of the same change: the booking survives a refusal."""
+    await handle_find_reservation(session, api_client, {"phone": "(310) 555-0147"})
+    await handle_cancel_reservation(session, api_client, {})
+
+    session.register_user_utterance(refusal)
+    declined = await handle_cancel_reservation(session, api_client, {})
+
+    assert declined.payload["executed"] is False
+    assert declined.payload["declined"] is True
+    still_live = await api_client.search(confirmation_code=EXISTING_CODE)
+    assert still_live.results[0].status == "confirmed"
+
+
+async def test_cancel_that_still_abandons_a_pending_booking(
+    session: SessionState, api_client: ReservationApiClient
+) -> None:
+    """The carve-out is scoped to a pending cancel and must not leak into create.
+
+    While a *booking* is on the table, "cancel that" means abandon it — the
+    opposite reading of the same two words, decided by which operation is
+    pending.
+    """
+    args = _create_args()
+    assert (
+        await handle_create_reservation(session, api_client, args)
+    ).status is ToolStatus.NEEDS_CONFIRMATION
+
+    session.register_user_utterance("cancel that")
+    declined = await handle_create_reservation(session, api_client, args)
+
+    assert declined.payload["executed"] is False
+    assert declined.payload["declined"] is True
+    assert await _count_reservations(api_client, CALLER_PHONE) == 0
 
 
 # --- find + mutate proposed in ONE model turn ------------------------------------
