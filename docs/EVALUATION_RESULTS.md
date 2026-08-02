@@ -24,7 +24,7 @@ number.
 
 | Label | What it covers | Where it lives |
 |---|---|---|
-| **Automated** | 294 pytest tests — handlers, confirmation state machine, idempotency, retry/reconciliation, PII masking, and real-`PipelineWorker` ordering tests. No network, no model, so they prove the *code's* invariants and nothing about the model's judgement | `tests/`, and the per-item mapping in `evaluation/cp5-reliability-checklist.md` |
+| **Automated** | 568 pytest tests — handlers, confirmation state machine, idempotency, retry/reconciliation, PII masking, and real-`PipelineWorker` ordering tests. No network, no model, so they prove the *code's* invariants and nothing about the model's judgement | `tests/`, and the per-item mapping in the reliability checklist kept with the working notes |
 | **Simulated** | The T1–T7 rows below. Real LLM, real tool handlers, real HTTP to the real mock API — but the caller's words come from `standard_test_cases.json` rather than a microphone, and turn boundaries come from the script rather than from silence detection. Every tool call is the model's own choice | `evaluation/scenario-runs/20260801-174456.md` |
 | **Manual** | The live browser voice call: mic → Deepgram STT → Gemini → Deepgram TTS → speaker. **Run once, 2026-08-02** — the only class that can produce stage-latency numbers, and the only one that found the two confirmation defects fixed later that day. It does **not** re-run T1–T7 and does not change any row above | Procedure in `DEMO_SCRIPT.md`; numbers and caveats in "Live voice call" below |
 
@@ -209,7 +209,7 @@ armed it. The caller cut in with "yes" while the agent was still reading those t
 booking executed. The field they had not yet heard could have been the **time**.
 
 Both reviewers were consulted on the rule itself
-(`docs/reviews/raw/{codex,gemini}_delivery_rule.md`) and independently gave the same verdict, in
+the archived Codex and Antigravity delivery-rule reviews and independently gave the same verdict, in
 nearly the same words: "all-but-one" is unsafe because *the omitted field may be exactly what the
 caller would reject*, and "all-but-one of the critical three" has the identical hole. Both also
 raised, and both accepted, the livelock risk of tightening it. The rule is now: every
@@ -230,7 +230,7 @@ The live browser call remains the only way to re-verify this end to end.
 
 ## Known limitations
 
-Carried from `evaluation/cp5-reliability-checklist.md`'s open items. Each is a decision with a
+Carried from the reliability checklist kept with the working notes's open items. Each is a decision with a
 reason, not a gap discovered afterwards.
 
 1. **The T1–T7 evidence is text-driven, and the one live call did not re-run it.** The seven rows

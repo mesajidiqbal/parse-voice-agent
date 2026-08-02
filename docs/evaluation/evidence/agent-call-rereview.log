@@ -4,7 +4,7 @@
 # .gitignore). This is the FULL captured log for the one live browser call, not a trimmed
 # excerpt: 231 lines, session_id=0caf172bedae44eea1057cd9044e5e73, 2026-08-02T10:15:28Z ->
 # 10:19:58Z. It contains every line from SESSION_STARTED through the CALL_LATENCY_SUMMARY line
-# cited in docs/EVALUATION_RESULTS.md and docs/FINAL_REPORT.md.
+# cited in docs/EVALUATION_RESULTS.md.
 #
 # What was masked: nothing was redacted by this copy step. The application itself masks phone
 # numbers and confirmation codes at every logging seam before a line is ever written (mask_phone /
@@ -12,8 +12,7 @@
 # confirmation code reads "LUMA-***<char>" rather than a real value. No caller utterance is ever
 # logged as text anywhere in this codebase, only as chars=<n>. This file was checked for
 # unmasked phone numbers, confirmation codes, API keys and secrets before being committed; none
-# were found (see docs/EVALUATION_RESULTS.md and docs/FINAL_REPORT.md for the pointer to this
-# file, and CP7b's return notes for how it was checked).
+# were found (see docs/EVALUATION_RESULTS.md for the pointer to this file).
 #
 # What was changed from the original file: ANSI color escape codes (used by structlog's console
 # renderer) were stripped so the log reads as plain text here; no other bytes were added, removed

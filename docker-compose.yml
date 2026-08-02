@@ -1,0 +1,58 @@
+# Both processes the demo needs: the mock reservation API and the voice agent.
+#
+#   docker compose up -d --build
+#   curl http://localhost:8000/health   # {"status":"ok"}
+#   curl http://localhost:7860/health   # {"agent":"ok","reservation_api":"ok",...}
+#   docker compose down
+#
+# This serves the demo page and /health, and it does take a real call: a browser
+# on THIS machine connects, and agent audio comes back (verified — see "Running
+# it in Docker" in the README). A browser on another machine will not connect,
+# because the container's only ICE candidate is a private 172.x address on a
+# random UDP port that Docker cannot publish ahead of time. uv + uvicorn stays
+# the primary documented path; it is what the evaluation evidence used.
+
+services:
+  # Built from the starter's own Dockerfile rather than bind-mounting the
+  # sibling directory into a generic python image. Both keep the starter
+  # read-only (a build context is only ever read), but the starter already
+  # ships a Dockerfile that pins its three dependencies — reusing it means no
+  # second Dockerfile to maintain here and no pip install on every start. The
+  # trade is a build-context path that escapes this repo, so the starter must
+  # stay a sibling of it; override with a bind mount if yours lives elsewhere.
+  reservation-api:
+    build:
+      context: ../parse_voice_assessment_starter
+    container_name: luma-reservation-api
+    ports:
+      - "8000:8000"
+    healthcheck:
+      # The starter image is python:3.12-slim: no curl, no wget. urllib it is.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: .
+    image: parse-voice-agent:latest
+    container_name: luma-voice-agent
+    ports:
+      - "7860:7860"
+    env_file:
+      # Provider keys and tuning. Never baked into the image (.dockerignore).
+      - path: .env
+        required: false
+    environment:
+      # Overrides whatever .env says: inside the compose network the API is
+      # reachable by service name, not on the host's localhost. `environment`
+      # wins over `env_file` in compose, which is what makes this work without
+      # editing .env.
+      RESERVATION_API_BASE_URL: http://reservation-api:8000
+    depends_on:
+      reservation-api:
+        condition: service_healthy
+    restart: unless-stopped

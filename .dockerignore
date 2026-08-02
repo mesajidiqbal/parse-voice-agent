@@ -1,0 +1,51 @@
+# Build context for the agent image. Only pyproject.toml, uv.lock and src/ are
+# read by the Dockerfile; everything below is either a secret, a local artifact,
+# or weight the daemon should never have to transfer.
+
+# Secrets — the image must never carry key material. Keys arrive at run time
+# via `env_file`/`--env-file`.
+.env
+*.env.local
+
+# Local virtualenv and caches (host-platform wheels; useless and huge in Linux)
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# VCS
+.git/
+.gitignore
+.gitattributes
+
+# Local run artifacts
+logs/
+*.log
+
+# Not needed at run time — tests are a CI/dev gate, docs are for humans
+tests/
+docs/
+scripts/
+postman/
+
+# Repo-level docs and notes
+*.md
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Docker's own files
+Dockerfile
+.dockerignore
+docker-compose.yml
