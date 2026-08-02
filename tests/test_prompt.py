@@ -101,3 +101,36 @@ def test_the_prompt_never_promises_the_model_a_confirmed_argument() -> None:
     prompt = build_system_prompt(today=REFERENCE)
 
     assert "cannot confirm on the caller's behalf" in prompt
+
+
+def test_find_then_mutate_is_told_to_happen_in_one_turn() -> None:
+    # CP5 live T5: told to "confirm you have the right booking, then proceed",
+    # the model spent the caller's last line asking "would you like to cancel
+    # that?" without calling the tool, so the readback arrived with no turn
+    # left to approve it and the cancellation never executed. The readback the
+    # mutation tool returns *is* the confirmation question; a separate turn
+    # asking the caller to repeat what they already said is what this forbids.
+    flow = build_system_prompt(today=REFERENCE).partition("BOOKING FLOW")[2]
+
+    assert "SAME turn" in flow
+    assert "readback" in flow
+
+
+def test_the_one_turn_find_then_mutate_rule_is_scoped_to_a_supplied_code() -> None:
+    # CP5 review item 8: the unqualified rule tells the model to mutate whatever
+    # a phone-number search happened to return. The shortcut is only safe when
+    # the caller named the booking themselves.
+    flow = build_system_prompt(today=REFERENCE).partition("BOOKING FLOW")[2]
+    one_turn_rule = flow.partition("SAME turn")[0]
+
+    assert "already supplied the confirmation code" in one_turn_rule
+    assert "Without a confirmation code" in flow
+
+
+def test_phone_numbers_are_read_back_digit_by_digit() -> None:
+    # A phone number handed to TTS as "310-555-0199" is spoken with the dashes
+    # (or as quantities); the caller cannot check a number they cannot hear.
+    speaking = build_system_prompt(today=REFERENCE).partition("HOW TO SPEAK")[2]
+
+    assert "ONE DIGIT AT A TIME" in speaking
+    assert "three one zero" in speaking

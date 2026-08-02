@@ -187,6 +187,31 @@ NEGATION_PHRASES: tuple[str, ...] = (
 #: "no" and is read as the rejection it is.
 AFFIRMATIVE_NO_PHRASES: tuple[str, ...] = ("no problem", "no worries")
 
+#: "No" attached to a *thing*, not to the readback. A caller who says "no notes"
+#: after the details are read back is volunteering that they have no special
+#: request — they are answering a question about the booking's contents, not
+#: declining the booking. Read as a rejection (CP5 T1, live run 2026-08-01) it
+#: threw away the standing readback and cost the caller two extra turns.
+#:
+#: These land on UNCLEAR, never on APPROVED. The distinction matters: UNCLEAR
+#: keeps the pending confirmation alive and makes the agent read the details
+#: back once more, so the caller still has to say a plain yes before anything is
+#: booked. The false-approval guard the rest of this module exists for is
+#: untouched; only a false *rejection* is removed. Matching is on the whole
+#: utterance, so "no notes, and cancel the whole thing" stays a rejection.
+NON_REJECTION_NO_PHRASES: tuple[str, ...] = (
+    "no notes",
+    "no note",
+    "no special requests",
+    "no special request",
+    "no requests",
+    "no request",
+    "no preferences",
+    "no preference",
+    "no allergies",
+    "no comments",
+)
+
 #: Markers that signal the caller is amending something, wherever they appear.
 #: The relative modifiers ("earlier", "more", "another", ...) are corrections
 #: even with no number attached: "yes but a bit later" is not an approval.
@@ -378,6 +403,17 @@ def has_correction_signal(normalized: str) -> bool:
     return any(_contains_phrase(normalized, phrase) for group in groups for phrase in group)
 
 
+def is_non_rejection_no(normalized: str) -> bool:
+    """True when the whole utterance is a "no <thing>" that declines nothing.
+
+    Whole-utterance match on purpose. Containment would read "no notes, and
+    cancel the whole thing" as a non-rejection, which is the one direction this
+    must never fail in.
+    """
+    stripped = _strip_leading_fillers(normalized)
+    return any(stripped == phrase for phrase in NON_REJECTION_NO_PHRASES)
+
+
 def has_qualifier_signal(normalized: str) -> bool:
     """True when a yes-class opener is hedged by a condition or a question.
 
@@ -395,11 +431,13 @@ def evaluate_confirmation(utterance: str) -> ConfirmationVerdict:
     Order matters and is the safety argument:
 
     1. Any correction signal wins outright -> ``CORRECTION`` ("yes but make it 7").
-    2. Otherwise a negation -> ``REJECTION`` (plain "no", "that's not right").
-    3. Otherwise a yes-class opener (after leading fillers) -> ``APPROVED``,
+    2. A whole-utterance "no <thing>" that declines nothing -> ``UNCLEAR``
+       ("no notes"): not an approval, and not a refusal of the readback either.
+    3. Otherwise a negation -> ``REJECTION`` (plain "no", "that's not right").
+    4. Otherwise a yes-class opener (after leading fillers) -> ``APPROVED``,
        unless the same utterance carries a condition or a question, which makes
        it ``UNCLEAR`` ("yes if we can get a window seat").
-    4. Otherwise ``UNCLEAR`` -> re-read the details and ask again.
+    5. Otherwise ``UNCLEAR`` -> re-read the details and ask again.
 
     Only ``APPROVED`` may ever consume a pending confirmation.
     """
@@ -409,6 +447,9 @@ def evaluate_confirmation(utterance: str) -> ConfirmationVerdict:
 
     if has_correction_signal(normalized):
         return ConfirmationVerdict.CORRECTION
+
+    if is_non_rejection_no(normalized):
+        return ConfirmationVerdict.UNCLEAR
 
     if any(_contains_phrase(normalized, phrase) for phrase in NEGATION_PHRASES):
         return ConfirmationVerdict.REJECTION
@@ -430,6 +471,7 @@ __all__ = [
     "FIELD_KEYWORDS",
     "LEADING_FILLERS",
     "NEGATION_PHRASES",
+    "NON_REJECTION_NO_PHRASES",
     "NUMBER_WORDS",
     "QUESTION_MARKERS",
     "YES_PHRASES",
@@ -442,4 +484,5 @@ __all__ = [
     "evaluate_confirmation",
     "has_correction_signal",
     "has_qualifier_signal",
+    "is_non_rejection_no",
 ]

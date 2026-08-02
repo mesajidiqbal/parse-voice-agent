@@ -270,6 +270,108 @@ async def test_modify_back_to_an_earlier_time_is_not_swallowed_by_the_cache(
     assert persisted.results[0].time == "19:30", "the last change must be the one that stuck"
 
 
+class _LostPatchResponseTransport(httpx.AsyncBaseTransport):
+    """Lets the first PATCH reach the server, then loses the response.
+
+    PATCH carries no idempotency key, so a blind retry is not safe the way a
+    create replay is. This is the shape the GET-and-compare reconciliation
+    exists for: the change happened, the client cannot know it.
+    """
+
+    def __init__(self, inner: httpx.AsyncBaseTransport) -> None:
+        self._inner = inner
+        self.swallowed = False
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "PATCH" and not self.swallowed:
+            self.swallowed = True
+            response = await self._inner.handle_async_request(request)
+            await response.aread()  # the server has applied it by now
+            raise httpx.TimeoutException(
+                "response lost after the server applied it", request=request
+            )
+        return await self._inner.handle_async_request(request)
+
+
+class _SwallowPatchTransport(httpx.AsyncBaseTransport):
+    """Loses the PATCH itself: the server never sees it, the client cannot tell."""
+
+    def __init__(self, inner: httpx.AsyncBaseTransport) -> None:
+        self._inner = inner
+        self.swallowed = False
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "PATCH" and not self.swallowed:
+            self.swallowed = True
+            raise httpx.TimeoutException("request lost before the server saw it", request=request)
+        return await self._inner.handle_async_request(request)
+
+
+async def test_uncertain_patch_that_landed_is_reconciled_by_get_and_compare(
+    session: SessionState, mock_app: Any
+) -> None:
+    """The PATCH reached the server; the response did not come back.
+
+    The handler GETs the booking and compares the target state before deciding.
+    A notes-only change on purpose: comparing just date/time/party read this as
+    "never applied" before CP3 review finding 4, and the caller was told a
+    change that had in fact landed had failed. Nothing exercised this path end
+    to end until CP5's checklist went looking (see cp5-reliability-checklist).
+    """
+    transport = _LostPatchResponseTransport(httpx.ASGITransport(app=mock_app.app))
+    client = ReservationApiClient(base_url="http://test", transport=transport)
+    await client.admin_reset()
+    try:
+        await handle_find_reservation(session, client, {"confirmation_code": EXISTING_CODE})
+        changes = {"notes": "Anniversary, quiet table please"}
+        proposal = await handle_modify_reservation(session, client, changes)
+        assert proposal.status is ToolStatus.NEEDS_CONFIRMATION
+
+        session.register_user_utterance("yes, that's right")
+        applied = await handle_modify_reservation(session, client, changes)
+
+        assert transport.swallowed
+        assert applied.status is ToolStatus.OK, applied.message
+        assert applied.payload["reconciled"] is True
+        assert applied.payload["reservation"]["notes"] == changes["notes"]
+        persisted = await client.search(confirmation_code=EXISTING_CODE)
+        assert persisted.results[0].notes == changes["notes"]
+    finally:
+        await client.admin_reset()
+        await client.aclose()
+
+
+async def test_uncertain_patch_that_never_landed_is_reported_as_not_applied(
+    session: SessionState, mock_app: Any
+) -> None:
+    """Same uncertainty, opposite truth: the change did not go through.
+
+    The reconciliation must say so plainly and leave the retry decision with the
+    caller — claiming success here is the failure mode the whole path exists to
+    prevent.
+    """
+    transport = _SwallowPatchTransport(httpx.ASGITransport(app=mock_app.app))
+    client = ReservationApiClient(base_url="http://test", transport=transport)
+    await client.admin_reset()
+    try:
+        await handle_find_reservation(session, client, {"confirmation_code": EXISTING_CODE})
+        changes = {"time": "19:30", "party_size": 4}
+        proposal = await handle_modify_reservation(session, client, changes)
+        assert proposal.status is ToolStatus.NEEDS_CONFIRMATION
+
+        session.register_user_utterance("yes")
+        result = await handle_modify_reservation(session, client, changes)
+
+        assert result.status is ToolStatus.API_ERROR
+        assert "did not go through" in result.message
+        assert result.payload["retry_advice"] == "ask the caller before retrying"
+        persisted = await client.search(confirmation_code=EXISTING_CODE)
+        assert (persisted.results[0].time, persisted.results[0].party_size) == ("18:00", 2)
+    finally:
+        await client.admin_reset()
+        await client.aclose()
+
+
 async def test_modify_without_a_selected_reservation_is_invalid(
     session: SessionState, api_client: ReservationApiClient
 ) -> None:
@@ -300,6 +402,107 @@ async def test_t5_find_then_cancel_after_confirmation(
     assert cancelled.payload["reservation"]["status"] == "cancelled"
     persisted = await api_client.search(confirmation_code=EXISTING_CODE)
     assert persisted.results[0].status == "cancelled"
+
+
+# --- find + mutate proposed in ONE model turn ------------------------------------
+#
+# CP5 review item 9. The prompt tells the model that when the caller supplied the
+# confirmation code and already said what they want done, it may call
+# find_reservation and the mutation in the SAME turn — the readback is the
+# question. That shortcut is only safe if the confirmation gate is anchored to
+# the *caller's* words rather than to the number of tool calls that have gone by,
+# so these tests dispatch both calls with no utterance registered between them
+# and then check what it takes to make the mutation actually execute.
+
+
+async def test_find_and_modify_in_one_turn_still_waits_for_a_later_approval(
+    session: SessionState, api_client: ReservationApiClient
+) -> None:
+    session.register_user_utterance(
+        "my code is LUMA-4821, please move it to seven thirty for four people"
+    )
+
+    # One model response: both calls, no caller line in between.
+    found = await handle_find_reservation(session, api_client, {"confirmation_code": EXISTING_CODE})
+    changes = {"time": "19:30", "party_size": 4}
+    proposal = await handle_modify_reservation(session, api_client, changes)
+
+    assert found.status is ToolStatus.OK
+    assert proposal.status is ToolStatus.NEEDS_CONFIRMATION
+    assert proposal.payload["readback"]["previously"]["time"] == "18:00"
+    untouched = await api_client.search(confirmation_code=EXISTING_CODE)
+    assert untouched.results[0].time == "18:00", "the same-turn shortcut must not patch anything"
+
+    # The caller's own line, one turn later, is what releases it.
+    session.register_user_utterance("yes that's right")
+    applied = await handle_modify_reservation(session, api_client, changes)
+
+    assert applied.status is ToolStatus.OK
+    assert applied.payload["reservation"]["time"] == "19:30"
+    persisted = await api_client.search(confirmation_code=EXISTING_CODE)
+    assert (persisted.results[0].time, persisted.results[0].party_size) == ("19:30", 4)
+
+
+async def test_a_rejection_after_the_one_turn_proposal_leaves_the_booking_alone(
+    session: SessionState, api_client: ReservationApiClient
+) -> None:
+    session.register_user_utterance("code LUMA-4821, cancel it please")
+
+    await handle_find_reservation(session, api_client, {"confirmation_code": EXISTING_CODE})
+    proposal = await handle_cancel_reservation(session, api_client, {})
+    assert proposal.status is ToolStatus.NEEDS_CONFIRMATION
+
+    session.register_user_utterance("no, don't cancel it")
+    declined = await handle_cancel_reservation(session, api_client, {})
+
+    # OK is the *conversational* status — the payload is where "nothing
+    # happened" lives, and the API is where it is proven.
+    assert declined.payload["executed"] is False
+    assert declined.payload["declined"] is True
+    assert "did NOT happen" in declined.message
+    still_live = await api_client.search(confirmation_code=EXISTING_CODE)
+    assert still_live.results[0].status == "confirmed"
+
+    # And the spent proposal must not be revivable by a later bare "yes".
+    session.register_user_utterance("yes")
+    after = await handle_cancel_reservation(session, api_client, {})
+    assert after.status is ToolStatus.NEEDS_CONFIRMATION, (
+        "a declined cancellation must be proposed afresh, not resurrected"
+    )
+    assert (await api_client.search(confirmation_code=EXISTING_CODE)).results[0].status == (
+        "confirmed"
+    )
+
+
+async def test_a_correction_after_the_one_turn_proposal_executes_the_corrected_change(
+    session: SessionState, api_client: ReservationApiClient
+) -> None:
+    session.register_user_utterance("LUMA-4821 — move me to seven thirty")
+
+    await handle_find_reservation(session, api_client, {"confirmation_code": EXISTING_CODE})
+    first = await handle_modify_reservation(session, api_client, {"time": "19:30"})
+    assert first.status is ToolStatus.NEEDS_CONFIRMATION
+
+    session.register_user_utterance("actually, make it eight o'clock")
+    corrected = await handle_modify_reservation(session, api_client, {"time": "19:30"})
+
+    assert corrected.status is ToolStatus.CORRECTION_APPLIED
+    assert corrected.payload["executed"] is False
+    assert (await api_client.search(confirmation_code=EXISTING_CODE)).results[0].time == "18:00"
+
+    # The corrected value gets its own readback, and only then executes.
+    reproposed = await handle_modify_reservation(session, api_client, {"time": "20:00"})
+    assert reproposed.status is ToolStatus.NEEDS_CONFIRMATION
+    assert reproposed.payload["readback"]["time"] == "20:00"
+    assert reproposed.payload["readback"]["previously"]["time"] == "18:00"
+
+    session.register_user_utterance("yes")
+    applied = await handle_modify_reservation(session, api_client, {"time": "20:00"})
+
+    assert applied.status is ToolStatus.OK
+    assert applied.payload["reservation"]["time"] == "20:00"
+    persisted = await api_client.search(confirmation_code=EXISTING_CODE)
+    assert persisted.results[0].time == "20:00", "the corrected time is the one that lands"
 
 
 # --- T6: transient failures ------------------------------------------------------

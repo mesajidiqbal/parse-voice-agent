@@ -198,7 +198,10 @@ class ReservationApiClient:
         )
         return reservation
 
-    @log_operation("RESERVATION_API_SEARCH", redact=("phone",))
+    # Both search criteria are caller identifiers: the confirmation code is the
+    # credential that authorises modifying or cancelling a booking, so it is
+    # redacted from the error-path parameter dump alongside the phone number.
+    @log_operation("RESERVATION_API_SEARCH", redact=("phone", "confirmation_code"))
     async def search(
         self, *, phone: str | None = None, confirmation_code: str | None = None
     ) -> SearchResponse:

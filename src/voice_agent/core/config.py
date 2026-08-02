@@ -36,9 +36,17 @@ class Settings(BaseSettings):
     llm_provider: str = "google"  # "google" (default) or "openai"
     # CP4 boot smoke (2026-08-01): AI Studio answers generateContent for
     # gemini-2.5-flash with 404 "no longer available to new users", so the
-    # planned default was dead on this key. gemini-3.6-flash is the newest
-    # stable flash tier that answers, and flash tier is the latency choice.
-    llm_model: str = "gemini-3.6-flash"  # Google/Gemini model
+    # planned default was dead on this key. Flash tier, not Pro, is the
+    # latency choice.
+    #
+    # CP5 (2026-08-01): the default is the model the evidence covers.
+    # gemini-3.5-flash-lite is the only id that has run the full live T1-T7
+    # suite end to end on this key AND has a free-tier per-day allowance big
+    # enough to do it again — gemini-3.6-flash exhausted its 20-request daily
+    # cap partway through the first live run. Switching up is a one-line
+    # config change (LLM_MODEL), documented in ADR §2; its live behaviour on
+    # these scenarios is unmeasured, so it is not the default.
+    llm_model: str = "gemini-3.5-flash-lite"  # Google/Gemini model
     openai_llm_model: str = "gpt-4.1"  # OpenAILLMService's own 1.6 default
 
     # --- STT / TTS ---------------------------------------------------------

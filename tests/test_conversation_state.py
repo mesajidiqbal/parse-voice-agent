@@ -225,6 +225,49 @@ def test_evaluate_confirmation_lexicon(utterance: str, expected: ConfirmationVer
     assert evaluate_confirmation(utterance) is expected
 
 
+@pytest.mark.parametrize(
+    ("utterance", "expected"),
+    [
+        # The live CP5 T1 run: the agent read the details back, the caller said
+        # "No notes." — meaning "I have no special request" — and the readback
+        # was thrown away as a refusal. UNCLEAR keeps it standing and re-asks.
+        ("No notes.", ConfirmationVerdict.UNCLEAR),
+        ("no notes", ConfirmationVerdict.UNCLEAR),
+        ("uh, no special requests", ConfirmationVerdict.UNCLEAR),
+        ("no allergies", ConfirmationVerdict.UNCLEAR),
+        # Whole-utterance only. Anything appended is a real refusal again.
+        ("no notes, and cancel the whole thing", ConfirmationVerdict.REJECTION),
+        ("no notes but drop it", ConfirmationVerdict.CORRECTION),
+        # And it is never an approval: nothing books without a plain yes.
+        ("no", ConfirmationVerdict.REJECTION),
+    ],
+)
+def test_a_no_attached_to_a_thing_is_not_a_refusal_of_the_readback(
+    utterance: str, expected: ConfirmationVerdict
+) -> None:
+    assert evaluate_confirmation(utterance) is expected
+
+
+def test_non_rejection_no_never_approves_anything(session: SessionState) -> None:
+    """The carve-out must not become a second route to APPROVED.
+
+    "No notes" leaves the pending confirmation PROPOSED, so the caller still has
+    to say a plain yes on a later turn before a single byte reaches the API.
+    """
+    session.register_user_utterance("book it for me")
+    outcome, _pending = session.resolve_confirmation(PendingKind.CREATE, ("create", "x"), {})
+    assert outcome is ConfirmationOutcome.PROPOSED
+
+    session.register_user_utterance("No notes.")
+    outcome, _pending = session.resolve_confirmation(PendingKind.CREATE, ("create", "x"), {})
+    assert outcome is ConfirmationOutcome.UNCLEAR
+    assert session.pending is not None  # the readback survives, unlike a rejection
+
+    session.register_user_utterance("yes, confirm")
+    outcome, _pending = session.resolve_confirmation(PendingKind.CREATE, ("create", "x"), {})
+    assert outcome is ConfirmationOutcome.APPROVED
+
+
 def test_affirmative_no_rewrite_survives_punctuation_stripping() -> None:
     """The "no problem" carve-out must not be re-created by normalization.
 

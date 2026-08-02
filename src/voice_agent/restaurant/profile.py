@@ -16,6 +16,7 @@ same call sites (tool argument normalization before hitting the reservation API)
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass
 
 _WEEKDAYS: dict[str, int] = {
@@ -121,6 +122,63 @@ def mask_confirmation_code(code: str) -> str:
     if not tail:
         return f"{prefix}{sep}"
     return f"{prefix}{sep}{'*' * (len(tail) - 1)}{tail[-1]}"
+
+
+#: JSON keys whose *values* are caller identifiers, and the masker each needs.
+_PII_JSON_RE = re.compile(
+    r'"(phone|customer_phone|confirmation_code)"\s*:\s*"([^"]*)"', re.IGNORECASE
+)
+#: A run of 7+ consecutive digits is a phone number, not a date or a party size.
+#: ISO dates ("2026-08-14") have no run longer than four, so they survive intact
+#: — a masker that eats the date it was meant to keep is worse than none.
+_DIGIT_RUN_RE = re.compile(r"\d{7,}")
+#: A confirmation code sitting in prose rather than under a JSON key ("your code
+#: is LUMA-4821"). The suffix must contain a digit, so dash-joined error labels
+#: ("UPSTREAM-FAILURE") are left alone, and an already-masked ``LUMA-***1``
+#: cannot re-match — masking is idempotent.
+_TEXT_CODE_RE = re.compile(r"\b[A-Z][A-Z0-9]{1,7}-(?=[A-Z0-9]{0,7}\d)[A-Z0-9]{2,8}\b")
+#: A phone number a human (or a TTS-facing transcript) formatted: digit groups
+#: joined by spaces, hyphens, dots or parens. The pattern is deliberately loose
+#: and the decision is made in :func:`_mask_formatted_phone` — a regex tight
+#: enough to exclude "2026-08-14" on its own is a regex nobody can review.
+_FORMATTED_PHONE_RE = re.compile(r"\+?\d[\d ().-]{5,20}\d")
+#: Any ISO date inside a candidate disqualifies it: a date is not a phone number.
+_ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _mask_formatted_phone(match: re.Match[str]) -> str:
+    candidate = match.group(0)
+    if _ISO_DATE_RE.search(candidate):
+        return candidate
+    digits = "".join(char for char in candidate if char.isdigit())
+    if not 7 <= len(digits) <= 15:  # too short to be a number, or an id, not a phone
+        return candidate
+    return mask_phone(f"+{digits}" if candidate.startswith("+") else digits)
+
+
+def mask_pii_in_text(text: str) -> str:
+    """Mask phone numbers and confirmation codes inside free-form text.
+
+    For the places where a caller identifier can reach a log line inside a blob
+    nobody structured — an API error body echoed back, a serialized payload, a
+    transcript line — and so cannot be masked field by field at the call site.
+
+    Four passes, narrowest first: JSON values under a known key, confirmation
+    codes in prose, phone numbers a human formatted (``(310) 555-0199``,
+    ``310-555-0199``), then any remaining bare run of 7+ digits. Exact
+    whitespace in the matched JSON is not preserved; this output is for humans
+    reading logs, not for parsing.
+    """
+
+    def _mask_json_value(match: re.Match[str]) -> str:
+        key, value = match.group(1), match.group(2)
+        masker = mask_confirmation_code if key.casefold() == "confirmation_code" else mask_phone
+        return f'"{key}": "{masker(value)}"'
+
+    masked = _PII_JSON_RE.sub(_mask_json_value, text)
+    masked = _TEXT_CODE_RE.sub(lambda match: mask_confirmation_code(match.group(0)), masked)
+    masked = _FORMATTED_PHONE_RE.sub(_mask_formatted_phone, masked)
+    return _DIGIT_RUN_RE.sub(lambda match: mask_phone(match.group(0)), masked)
 
 
 def resolve_date(text_or_iso: str, reference_today: dt.date) -> str:

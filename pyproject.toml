@@ -37,6 +37,11 @@ line-length = 100
 select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM", "RUF", "PIE", "T20"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+# The scenario driver is a console tool: progress goes to stdout, not to the
+# structured session log (which is a transcript of the agent, not of the run).
+"scripts/*.py" = ["T20"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"

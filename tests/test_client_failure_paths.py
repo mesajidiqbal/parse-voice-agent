@@ -15,6 +15,7 @@ import asyncio
 
 import httpx
 import pytest
+from structlog.testing import capture_logs
 
 from voice_agent.reservations.client import ReservationApiClient
 from voice_agent.reservations.schemas import (
@@ -194,3 +195,41 @@ async def test_create_unexpected_500_raises_unexpected_api_error() -> None:
     assert transport.request_count == 1
     assert exc_info.value.status_code == 500
     assert "internal server error" in exc_info.value.body_snippet
+
+
+# --- (g) the error snippet must not carry PII into a log line ---------------------
+#
+# UnexpectedApiError is raised from inside @log_operation-decorated methods, so
+# its message reaches a logger.exception traceback. Truncating a 200-char
+# snippet never made that safe: a body that echoes a reservation puts the phone
+# number and the confirmation code in the first eighty characters (CP5 sweep).
+
+
+async def test_unexpected_error_snippet_masks_phone_and_confirmation_code() -> None:
+    echoed = _reservation_body()
+    client, _transport = _client_with([_response(500, echoed)])
+
+    with pytest.raises(UnexpectedApiError) as exc_info:
+        await client.cancel_reservation("res_scripted_1")
+
+    snippet = exc_info.value.body_snippet
+    assert echoed["phone"].lstrip("+") not in snippet
+    assert echoed["confirmation_code"] not in snippet
+    assert str(exc_info.value).count(echoed["confirmation_code"]) == 0
+
+
+async def test_search_redacts_both_criteria_from_the_error_parameter_dump() -> None:
+    # `log_operation`'s `redact=` names the parameters it must never echo when a
+    # call fails. The confirmation code is the credential that authorises modify
+    # and cancel, so it belongs there next to the phone number.
+    client, _transport = _client_with([_response(500, {"detail": "boom"})])
+
+    with capture_logs() as events, pytest.raises(UnexpectedApiError):
+        await client.search(phone="+13105550147", confirmation_code="LUMA-4821")
+
+    params = [event["params"] for event in events if "params" in event]
+    assert params, f"expected a parameter dump on the error path, got {events}"
+    assert params[0]["phone"] == "<redacted>"
+    assert params[0]["confirmation_code"] == "<redacted>"
+    assert "LUMA-4821" not in repr(events)
+    assert "3105550147" not in repr(events)

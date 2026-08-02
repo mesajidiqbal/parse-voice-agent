@@ -9,6 +9,10 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+# Imported from the module rather than the package so this stays a pure model
+# module: `voice_agent.restaurant` loads settings on import, `profile` does not.
+from voice_agent.restaurant.profile import mask_pii_in_text
+
 
 class RestaurantInfo(BaseModel):
     name: str
@@ -162,15 +166,19 @@ class UncertainWriteError(ReservationApiError):
 class UnexpectedApiError(ReservationApiError):
     """Any non-2xx response the client has no specific mapping for.
 
-    Carries the status code and a short, truncated snippet of the response
-    body (not the request payload) so logs/exception text stay small and
-    avoid echoing caller-supplied PII.
+    Carries the status code and a short snippet of the response body (never the
+    request payload). The snippet is **masked before it is truncated**: this
+    error is raised from inside ``@log_operation``-decorated client methods, so
+    its message lands in a ``logger.exception`` traceback, and a body that
+    echoes a reservation or a rejected field value would otherwise put a raw
+    phone number or confirmation code in the log. Truncation alone never made
+    that claim true — the identifiers sit at the front of those bodies.
     """
 
     _SNIPPET_MAX_LEN = 200
 
     def __init__(self, status_code: int, body_snippet: str) -> None:
         self.status_code = status_code
-        snippet = body_snippet[: self._SNIPPET_MAX_LEN]
+        snippet = mask_pii_in_text(body_snippet)[: self._SNIPPET_MAX_LEN]
         self.body_snippet = snippet
         super().__init__(f"Unexpected {status_code} response: {snippet}")

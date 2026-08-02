@@ -12,6 +12,7 @@ from voice_agent.restaurant.profile import (
     PhoneValidationError,
     mask_confirmation_code,
     mask_phone,
+    mask_pii_in_text,
     normalize_phone,
     resolve_date,
     validate_reservation_request,
@@ -76,6 +77,90 @@ def test_mask_phone_fully_masks_short_input() -> None:
 
 def test_mask_confirmation_code_keeps_prefix_and_last_char() -> None:
     assert mask_confirmation_code("LUMA-4821") == "LUMA-***1"
+
+
+# --- mask_pii_in_text ----------------------------------------------------------
+#
+# For blobs nobody structured: an API error body echoed back into an exception
+# message, which lands in a logger.exception traceback (CP5 security sweep).
+
+
+def test_mask_pii_in_text_masks_a_reservation_body() -> None:
+    body = (
+        '{"reservation_id":"res_abc","confirmation_code":"LUMA-4821",'
+        '"name":"Alex Morgan","phone":"+13105550147","date":"2026-08-14"}'
+    )
+
+    masked = mask_pii_in_text(body)
+
+    assert "3105550147" not in masked
+    assert "LUMA-4821" not in masked
+    assert "LUMA-***1" in masked
+    assert "+1********47" in masked
+
+
+def test_mask_pii_in_text_masks_a_bare_digit_run() -> None:
+    assert "3105550147" not in mask_pii_in_text("caller said 3105550147 twice")
+
+
+def test_mask_pii_in_text_leaves_iso_dates_and_small_numbers_alone() -> None:
+    # A masker that eats the date it was meant to preserve is worse than none:
+    # no run in an ISO date is longer than four digits.
+    text = '{"date":"2026-08-14","time":"19:30","party_size":4,"status":"confirmed"}'
+
+    assert mask_pii_in_text(text) == text
+
+
+def test_mask_pii_in_text_masks_the_handoff_payload_phone_field() -> None:
+    masked = mask_pii_in_text('{"customer_phone":"+13105550147","reason":"party of 12"}')
+
+    assert "3105550147" not in masked
+    assert "party of 12" in masked
+
+
+# Plain-text bodies, not JSON: a transcript line, a prose error message. The
+# key-based rule above cannot see either, and both carry a caller identifier
+# (CP5 review item 7).
+
+
+def test_mask_pii_in_text_masks_a_confirmation_code_in_prose() -> None:
+    masked = mask_pii_in_text("Booked. Your confirmation code is LUMA-4821, see you Friday.")
+
+    assert "LUMA-4821" not in masked
+    assert "LUMA-***1" in masked
+    assert "see you Friday" in masked
+
+
+@pytest.mark.parametrize(
+    "formatted",
+    ["310-555-0199", "(310) 555-0199", "+1 310-555-0199", "310.555.0199", "555 0199"],
+)
+def test_mask_pii_in_text_masks_a_formatted_phone_in_prose(formatted: str) -> None:
+    masked = mask_pii_in_text(f"I have the phone number {formatted} for this booking.")
+
+    assert formatted not in masked
+    assert "555" not in masked, "the middle of the number must not survive"
+    assert "this booking" in masked
+
+
+def test_mask_pii_in_text_leaves_a_dash_joined_error_label_alone() -> None:
+    # Only codes whose suffix carries a digit are confirmation codes; an error
+    # label is not one, and blanking it would hide the reason for the failure.
+    text = "upstream said TEMPORARY-FAILURE while booking"
+
+    assert mask_pii_in_text(text) == text
+
+
+def test_mask_pii_in_text_leaves_a_spoken_date_and_time_alone() -> None:
+    text = "a party of 4 on 2026-08-14 at 19:30, table 12"
+
+    assert mask_pii_in_text(text) == text
+
+
+def test_mask_pii_in_text_is_idempotent() -> None:
+    once = mask_pii_in_text("code LUMA-4821, phone (310) 555-0199, on 2026-08-14")
+
+    assert mask_pii_in_text(once) == once
 
 
 # --- resolve_date ------------------------------------------------------------
