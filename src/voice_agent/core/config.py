@@ -29,10 +29,17 @@ class Settings(BaseSettings):
     sarvam_api_key: SecretStr = SecretStr("")
 
     # --- LLM -------------------------------------------------------------
+    # llm_provider picks the active service; the model fields below are
+    # per-provider, exactly like stt/tts, because a model name is only valid
+    # for the provider it belongs to — one shared field would send a Gemini
+    # model id to OpenAI the moment the provider flipped (CP4 review item 5).
     llm_provider: str = "google"  # "google" (default) or "openai"
-    llm_model: str = (
-        "gemini-2.5-flash"  # current stable free-tier Gemini model (GoogleLLMService default)
-    )
+    # CP4 boot smoke (2026-08-01): AI Studio answers generateContent for
+    # gemini-2.5-flash with 404 "no longer available to new users", so the
+    # planned default was dead on this key. gemini-3.6-flash is the newest
+    # stable flash tier that answers, and flash tier is the latency choice.
+    llm_model: str = "gemini-3.6-flash"  # Google/Gemini model
+    openai_llm_model: str = "gpt-4.1"  # OpenAILLMService's own 1.6 default
 
     # --- STT / TTS ---------------------------------------------------------
     # stt_provider/tts_provider pick the active service; the model/voice

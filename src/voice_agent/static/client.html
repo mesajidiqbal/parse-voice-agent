@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Luma Bistro — voice agent demo</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        margin: 0; min-height: 100vh; display: grid; place-items: center;
+        background: #14161a; color: #f2f3f5;
+      }
+      main { width: min(28rem, 90vw); text-align: center; }
+      h1 { font-size: 1.35rem; font-weight: 600; margin: 0 0 .35rem; }
+      p.sub { margin: 0 0 2rem; opacity: .6; font-size: .9rem; }
+      button {
+        font: inherit; font-weight: 600; cursor: pointer;
+        padding: .85rem 2.5rem; border-radius: 999px; border: 0;
+        background: #4f8cff; color: #fff; transition: background .15s;
+      }
+      button:hover:not(:disabled) { background: #3d78e8; }
+      button:disabled { opacity: .5; cursor: progress; }
+      button.hangup { background: #d0424f; }
+      button.hangup:hover:not(:disabled) { background: #b8323e; }
+      #status {
+        margin-top: 1.5rem; font-size: .9rem; font-variant-numeric: tabular-nums;
+        min-height: 1.4em; opacity: .85;
+      }
+      #status.error { color: #ff8b8b; }
+      .dot {
+        display: inline-block; width: .55rem; height: .55rem; border-radius: 50%;
+        background: #6b7280; margin-right: .45rem; vertical-align: middle;
+      }
+      .dot.live { background: #37d67a; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Luma Bistro</h1>
+      <p class="sub">Reservations — voice agent demo</p>
+      <button id="toggle">Call</button>
+      <div id="status"><span class="dot" id="dot"></span><span id="statusText">Not connected</span></div>
+      <audio id="remote" autoplay></audio>
+    </main>
+
+    <script>
+      const toggle = document.getElementById("toggle");
+      const statusEl = document.getElementById("status");
+      const statusText = document.getElementById("statusText");
+      const dot = document.getElementById("dot");
+      const remote = document.getElementById("remote");
+
+      let pc = null;
+      let micStream = null;
+
+      function setStatus(text, { error = false, live = false } = {}) {
+        statusText.textContent = text;
+        statusEl.classList.toggle("error", error);
+        dot.classList.toggle("live", live);
+      }
+
+      // The server answers before ICE gathering finishes on its side, and this
+      // demo runs on localhost, so gathering the full candidate set client-side
+      // and posting one complete offer is simpler than trickling over PATCH.
+      function waitForIceGathering(peer) {
+        if (peer.iceGatheringState === "complete") return Promise.resolve();
+        return new Promise((resolve) => {
+          const done = () => {
+            if (peer.iceGatheringState === "complete") {
+              peer.removeEventListener("icegatheringstatechange", done);
+              resolve();
+            }
+          };
+          peer.addEventListener("icegatheringstatechange", done);
+          setTimeout(resolve, 2000); // don't hang if a candidate stalls
+        });
+      }
+
+      async function connect() {
+        toggle.disabled = true;
+        // The button says what the page is doing. Leaving it on "Call" while a
+        // connection is being negotiated reads as "nothing happened yet" and
+        // invites a second click.
+        toggle.textContent = "Connecting…";
+        setStatus("Requesting microphone…");
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+
+        pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+        // Audio must be transceiver 0: the server reads its input track by index.
+        const audio = pc.addTransceiver("audio", { direction: "sendrecv" });
+        await audio.sender.replaceTrack(micStream.getAudioTracks()[0]);
+        // Keeps the server's app-message channel alive (it is otherwise disabled
+        // after a timeout); this demo does not send anything over it.
+        pc.createDataChannel("pipecat");
+
+        pc.ontrack = (event) => { remote.srcObject = event.streams[0]; };
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === "connected") {
+            setStatus("Connected — say hello", { live: true });
+          } else if (["failed", "disconnected", "closed"].includes(pc.connectionState)) {
+            const failed = pc.connectionState === "failed";
+            disconnect(failed ? "Connection failed" : "Call ended", { error: failed });
+          }
+        };
+
+        setStatus("Connecting…");
+        await pc.setLocalDescription(await pc.createOffer());
+        await waitForIceGathering(pc);
+
+        const response = await fetch("/api/offer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sdp: pc.localDescription.sdp, type: pc.localDescription.type }),
+        });
+        if (!response.ok) throw new Error(`offer rejected (${response.status})`);
+        const answer = await response.json();
+        if (!answer.sdp) throw new Error("no SDP answer from the agent");
+        await pc.setRemoteDescription(answer);
+
+        toggle.textContent = "Hang up";
+        toggle.classList.add("hangup");
+        toggle.disabled = false;
+      }
+
+      // `error` is a parameter, not something the caller patches onto the status
+      // element afterwards: disconnect() always ends by calling setStatus, which
+      // toggles the error class OFF, so styling applied after the call was
+      // immediately undone and a failure looked like a normal hang-up.
+      function disconnect(message = "Not connected", { error = false } = {}) {
+        if (pc) { pc.close(); pc = null; }
+        if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+        remote.srcObject = null;
+        toggle.textContent = "Call";
+        toggle.classList.remove("hangup");
+        toggle.disabled = false;
+        setStatus(message, { error });
+      }
+
+      toggle.addEventListener("click", async () => {
+        if (pc) { disconnect(); return; }
+        try {
+          await connect();
+        } catch (err) {
+          console.error(err);
+          disconnect(err && err.message ? err.message : "Could not start the call", {
+            error: true,
+          });
+        }
+      });
+    </script>
+  </body>
+</html>
